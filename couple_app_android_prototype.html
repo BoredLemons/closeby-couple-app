@@ -1,0 +1,1702 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CloseBy — Felt &amp; Clay Living Room Prototype</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    /* ==========================================================================
+       FELT & CLAY DESIGN TOKENS (Daylight & Warm Lamp Night)
+       ========================================================================== */
+    :root {
+      --font-display: 'Fredoka', 'Nunito', system-ui, sans-serif;
+      --font-body: 'Nunito', system-ui, sans-serif;
+
+      /* Core Material Palette */
+      --wall: #F6EFE6;
+      --wall-shadow: #EBE0D2;
+      --floor: #E5D3BD;
+      --floor-plank: #D7C1A6;
+      --couch: #DFC8AE;
+      --couch-deep: #CBB091;
+      --rug: #9CB3A6;
+      --rug-deep: #829B8D;
+      --coral: #D97A64;
+      --coral-deep: #BE624D;
+      --butter: #F2D28B;
+      --denim: #7E9BB2;
+      --blush: #EAB5B5;
+      --wood: #B5865E;
+      --wood-deep: #966B47;
+
+      /* UI Surfaces */
+      --ui-bg: #F6EFE6;
+      --ui-surface: #FFFBF5;
+      --ui-surface-alt: #EFE5D8;
+      --ui-border: #DFD0BE;
+      --ui-text: #46372E;
+      --ui-subtext: #857266;
+      --status-fg: #46372E;
+      --wallpaper: linear-gradient(155deg, #F5E6D3 0%, #EBD3BE 50%, #D9B7A2 100%);
+      --night-overlay: rgba(255, 196, 120, 0);
+      --lamp-glow: 0;
+    }
+
+    /* Warm Lamp Night Mode */
+    [data-lighting="night"] {
+      --wall: #3E332C;
+      --wall-shadow: #312721;
+      --floor: #2E241E;
+      --floor-plank: #251C17;
+      --couch: #6B5747;
+      --couch-deep: #544336;
+      --rug: #495C53;
+      --rug-deep: #394A42;
+      --coral: #E0856F;
+      --coral-deep: #C46B55;
+      --butter: #E8C57B;
+      --denim: #6C869C;
+      --blush: #D49C9C;
+      --wood: #7D593D;
+      --wood-deep: #5E412B;
+
+      --ui-bg: #261F1B;
+      --ui-surface: #352B25;
+      --ui-surface-alt: #443830;
+      --ui-border: #54453B;
+      --ui-text: #F7EDE2;
+      --ui-subtext: #BCA89A;
+      --status-fg: #F7EDE2;
+      --wallpaper: linear-gradient(155deg, #28201B 0%, #3C2C22 50%, #231B17 100%);
+      --night-overlay: rgba(255, 185, 105, 0.08);
+      --lamp-glow: 1;
+    }
+
+    body {
+      font-family: var(--font-body);
+      background-color: #121114;
+      color: #EAE4DD;
+      margin: 0;
+      min-height: 100vh;
+    }
+
+    h1, h2, h3, .font-display {
+      font-family: var(--font-display);
+    }
+
+    /* ==========================================================================
+       TACTILE CLAY & FELT MATERIAL CLASSES
+       ========================================================================== */
+    .clay-pill {
+      background: var(--ui-surface);
+      border: 2px solid var(--ui-border);
+      box-shadow:
+        0 6px 14px -4px rgba(58, 41, 29, 0.18),
+        inset 0 3px 4px rgba(255, 255, 255, 0.55),
+        inset 0 -3px 5px rgba(58, 41, 29, 0.08);
+      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.3s ease;
+    }
+    .clay-pill:active {
+      transform: scale(0.95);
+    }
+
+    .clay-card {
+      background: var(--ui-surface);
+      border: 2px solid var(--ui-border);
+      border-radius: 26px;
+      box-shadow:
+        0 10px 22px -8px rgba(58, 41, 29, 0.20),
+        inset 0 3px 5px rgba(255, 255, 255, 0.5),
+        inset 0 -4px 6px rgba(58, 41, 29, 0.07);
+      transition: background-color 0.3s ease, border-color 0.3s ease;
+    }
+
+    .felt-stitched {
+      position: relative;
+    }
+    .felt-stitched::after {
+      content: "";
+      position: absolute;
+      inset: 5px;
+      border-radius: inherit;
+      border: 1.5px dashed rgba(133, 114, 102, 0.32);
+      pointer-events: none;
+    }
+
+    .clay-btn-primary {
+      background: var(--coral);
+      color: #FFFBF5;
+      border: 2px solid var(--coral-deep);
+      box-shadow:
+        0 5px 12px -3px rgba(190, 98, 77, 0.42),
+        inset 0 3px 4px rgba(255, 255, 255, 0.35),
+        inset 0 -3px 4px rgba(110, 42, 26, 0.22);
+      transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .clay-btn-primary:active {
+      transform: scale(0.94);
+    }
+
+    /* ==========================================================================
+       PHONE MOCKUP SHELL
+       ========================================================================== */
+    .phone-frame {
+      width: 376px;
+      max-width: 100%;
+      height: 772px;
+      border-radius: 48px;
+      background: #1B191C;
+      padding: 11px;
+      box-shadow:
+        0 0 0 2px #343038,
+        0 32px 72px -16px rgba(0, 0, 0, 0.8),
+        inset 0 0 5px rgba(255, 255, 255, 0.14);
+      position: relative;
+      flex-shrink: 0;
+    }
+
+    .phone-screen {
+      width: 100%;
+      height: 100%;
+      border-radius: 38px;
+      overflow: hidden;
+      position: relative;
+      background: var(--ui-bg);
+      color: var(--ui-text);
+      display: flex;
+      flex-direction: column;
+      transition: background-color 0.35s ease, color 0.35s ease;
+    }
+
+    .punch-hole {
+      width: 12px;
+      height: 12px;
+      border-radius: 9999px;
+      background: #0D0C0E;
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 50;
+    }
+
+    /* Hide scrollbars cleanly */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* ==========================================================================
+       ANIMATIONS (Heartbeat, Bounce, Float, Pet Idle, Spin)
+       ========================================================================== */
+    @keyframes heartbeatDraw {
+      0% { stroke-dashoffset: 60; opacity: 0.4; }
+      50% { stroke-dashoffset: 0; opacity: 1; }
+      100% { stroke-dashoffset: -60; opacity: 0.4; }
+    }
+    .heartbeat-line {
+      stroke-dasharray: 60;
+      animation: heartbeatDraw 2.2s ease-in-out infinite;
+    }
+
+    @keyframes clayBounce {
+      0%, 100% { transform: translateY(0) scale(1, 1); }
+      30% { transform: translateY(-14px) scale(0.95, 1.07); }
+      55% { transform: translateY(2px) scale(1.06, 0.94); }
+      75% { transform: translateY(-5px) scale(0.99, 1.02); }
+    }
+    .bounce-anim {
+      animation: clayBounce 0.55s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    @keyframes floatUpHeart {
+      0% { transform: translateY(0) scale(0.6); opacity: 0; }
+      25% { opacity: 1; transform: translateY(-12px) scale(1.1); }
+      100% { transform: translateY(-48px) scale(0.85); opacity: 0; }
+    }
+    .floating-heart {
+      position: absolute;
+      pointer-events: none;
+      animation: floatUpHeart 1.1s ease-out forwards;
+      z-index: 40;
+    }
+
+    @keyframes petWander {
+      0%, 100% { transform: translateX(0px) translateY(0px); }
+      25% { transform: translateX(18px) translateY(-3px); }
+      50% { transform: translateX(28px) translateY(0px); }
+      75% { transform: translateX(10px) translateY(-2px); }
+    }
+    .pet-idle {
+      animation: petWander 7s ease-in-out infinite;
+    }
+
+    @keyframes spinOnce {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .spin-anim {
+      animation: spinOnce 0.65s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    /* Interactive Room Object Hover/Tap */
+    .room-interactive {
+      cursor: pointer;
+      transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.2s ease;
+    }
+    .room-interactive:hover {
+      filter: drop-shadow(0 6px 10px rgba(217, 122, 100, 0.35));
+      transform: translateY(-2px) scale(1.02);
+    }
+    .room-interactive:active {
+      transform: scale(0.95);
+    }
+
+    /* Android Heads-Up Notification Banner */
+    .notif-banner {
+      position: absolute;
+      top: 38px;
+      left: 12px;
+      right: 12px;
+      z-index: 60;
+      transform: translateY(-150%);
+      opacity: 0;
+      pointer-events: none;
+      transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+    }
+    .notif-banner.show {
+      transform: translateY(0);
+      opacity: 1;
+      pointer-events: auto;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-orange-400/30">
+
+  <!-- Main Responsive Container: Left Control Panel + Center Android Phone -->
+  <div class="max-w-6xl mx-auto px-4 py-6 lg:py-10 flex flex-col lg:flex-row items-center lg:items-start justify-center gap-8 lg:gap-12">
+
+    <!-- ======================================================================
+         LEFT CONTROL PANEL
+         ====================================================================== -->
+    <aside class="w-full max-w-md lg:w-96 bg-[#1C1A1E] border border-white/10 rounded-3xl p-6 shadow-2xl space-y-5">
+      <!-- Header -->
+      <div>
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#D97A64]/15 border border-[#D97A64]/30 text-[11px] font-bold text-[#F2B5A5] mb-2.5">
+          <span class="w-2 h-2 rounded-full bg-[#D97A64]"></span>
+          Felt &amp; Clay Diorama • V1 Prototype
+        </div>
+        <h1 class="text-xl font-bold text-white tracking-tight">CloseBy — Living Room</h1>
+        <p class="text-xs text-stone-400 mt-1 leading-relaxed">
+          Drag horizontally inside the living room to explore, tap clay objects to interact, or switch to the Android Home Screen widgets.
+        </p>
+      </div>
+
+      <!-- 1. Screen Switcher -->
+      <div class="space-y-2">
+        <label class="text-[11px] font-bold uppercase tracking-wider text-stone-400">1. View Mode</label>
+        <div class="grid grid-cols-2 gap-2.5">
+          <button onclick="setMainView('app')" id="ctrl-view-app"
+            class="py-2.5 px-3 rounded-2xl text-xs font-bold border transition-all bg-[#D97A64] border-[#E89884] text-white shadow-md">
+            🏠 App View
+          </button>
+          <button onclick="setMainView('home')" id="ctrl-view-home"
+            class="py-2.5 px-3 rounded-2xl text-xs font-bold border transition-all bg-[#262329] border-white/10 text-stone-300 hover:text-white">
+            📱 Home Widgets
+          </button>
+        </div>
+      </div>
+
+      <!-- 2. Lighting Mode -->
+      <div class="space-y-2">
+        <label class="text-[11px] font-bold uppercase tracking-wider text-stone-400">2. Room Lighting</label>
+        <div class="grid grid-cols-2 gap-2.5">
+          <button onclick="setLighting('day')" id="ctrl-light-day"
+            class="py-2.5 px-3 rounded-2xl text-xs font-bold border transition-all bg-[#F2D28B]/20 border-[#F2D28B]/60 text-[#F2D28B]">
+            ☀️ Daylight
+          </button>
+          <button onclick="setLighting('night')" id="ctrl-light-night"
+            class="py-2.5 px-3 rounded-2xl text-xs font-bold border transition-all bg-[#262329] border-white/10 text-stone-300 hover:text-white">
+            🛋️ Warm Lamp Night
+          </button>
+        </div>
+      </div>
+
+      <!-- 3. Interactive Simulations -->
+      <div class="space-y-2">
+        <label class="text-[11px] font-bold uppercase tracking-wider text-stone-400">3. Live Simulations</label>
+        <div class="space-y-2">
+          <button onclick="simulatePartnerPoke()"
+            class="w-full py-2.5 px-3.5 rounded-2xl text-xs font-bold border border-white/10 bg-[#262329] hover:bg-[#2F2B33] text-stone-100 flex items-center justify-between transition-all active:scale-98">
+            <span>👉 Simulate Partner Poke</span>
+            <span class="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-stone-300">Live</span>
+          </button>
+          <button onclick="simulateLowBattery()"
+            class="w-full py-2.5 px-3.5 rounded-2xl text-xs font-bold border border-white/10 bg-[#262329] hover:bg-[#2F2B33] text-stone-100 flex items-center justify-between transition-all active:scale-98">
+            <span>🪫 Simulate Low Battery (15%) Alert</span>
+            <span class="text-[10px] px-2 py-0.5 rounded-full bg-[#D97A64]/25 text-[#F2B5A5]">Alert</span>
+          </button>
+          <button onclick="togglePartnerStatus()"
+            class="w-full py-2.5 px-3.5 rounded-2xl text-xs font-bold border border-white/10 bg-[#262329] hover:bg-[#2F2B33] text-stone-100 flex items-center justify-between transition-all active:scale-98">
+            <span>✨ Toggle Partner Busy / Free</span>
+            <span id="ctrl-partner-status" class="text-[10px] px-2 py-0.5 rounded-full bg-[#9CB3A6]/25 text-[#B8D4C4]">Free</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 4. Interactive Room Objects Guide -->
+      <div class="rounded-2xl bg-white/[0.04] border border-white/10 p-4 space-y-2">
+        <div class="text-[11px] font-bold uppercase tracking-wider text-stone-300">Interactive Room Objects</div>
+        <ul class="text-xs text-stone-400 space-y-1.5">
+          <li><strong class="text-stone-200">🧊 Fridge:</strong> Tap to read &amp; edit the pinned sticky note.</li>
+          <li><strong class="text-stone-200">📅 Calendar:</strong> Tap for Mood Journal &amp; 8 clay moods.</li>
+          <li><strong class="text-stone-200">🌍 Globe:</strong> Tap to jump straight to the Couple Map.</li>
+          <li><strong class="text-stone-200">🧸 Couple:</strong> Tap either character to Poke, Heart, or toggle status.</li>
+          <li><strong class="text-stone-200">🐶 Plush Pet:</strong> Tap the pup on the rug for bouncy hearts.</li>
+          <li><strong class="text-stone-200">🖼️ Polaroids:</strong> Tap hanging photos on twine for memory view.</li>
+        </ul>
+      </div>
+    </aside>
+
+    <!-- ======================================================================
+         CENTER ANDROID PHONE MOCKUP
+         ====================================================================== -->
+    <main class="flex items-center justify-center">
+      <div class="phone-frame">
+        <div class="punch-hole"></div>
+
+        <!-- Phone Screen Root -->
+        <div id="phone-screen" class="phone-screen" data-lighting="day">
+
+          <!-- Android Status Bar -->
+          <div class="h-10 px-6 flex items-center justify-between text-[11px] font-extrabold z-40 shrink-0 select-none"
+               style="color: var(--status-fg);">
+            <span>9:41</span>
+            <div class="flex items-center gap-1.5">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M2 20h3v-4H2v4zm5 0h3v-8H7v8zm5 0h3V8h-3v12zm5 0h3V4h-3v16z"/>
+              </svg>
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M12 18c1.1 0 2 .9 2 2s-.9 2-2 2-2-.9-2-2 .9-2 2-2zm-4.9-2.3l1.4 1.4C9.4 16.4 10.6 16 12 16s2.6.4 3.5 1.1l1.4-1.4C15.6 14.6 13.9 14 12 14s-3.6.6-4.9 1.7zm-2.8-2.8l1.4 1.4C7.3 13 9.5 12 12 12s4.7 1 6.3 2.3l1.4-1.4C17.7 11.1 15 10 12 10s-5.7 1.1-7.7 2.9z"/>
+              </svg>
+              <div class="flex items-center gap-0.5">
+                <span class="text-[10px]">86%</span>
+                <div class="w-5 h-2.5 rounded-[3px] border border-current p-[1px] flex items-center">
+                  <div class="h-full w-[80%] bg-current rounded-[1px]"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Android Heads-Up Notification Banner -->
+          <div id="notif-banner" class="notif-banner">
+            <div onclick="hideNotification()"
+                 class="clay-card p-3.5 flex items-start gap-3 cursor-pointer">
+              <div id="notif-icon" class="w-10 h-10 rounded-2xl flex items-center justify-center text-lg shrink-0"
+                   style="background: color-mix(in srgb, var(--coral) 20%, transparent);">
+                🪫
+              </div>
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center justify-between gap-2">
+                  <span id="notif-title" class="text-xs font-extrabold truncate">CloseBy • Low Battery</span>
+                  <span class="text-[10px] font-bold" style="color: var(--ui-subtext);">now</span>
+                </div>
+                <p id="notif-body" class="text-[11px] font-semibold mt-0.5 leading-snug" style="color: var(--ui-subtext);">
+                  Alex's phone is down to 15%. Remind them to plug in!
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <!-- ================================================================
+               MAIN VIEW A: APP VIEW (ROOM | LOCATION | US)
+               ================================================================ -->
+          <div id="main-app-view" class="flex-1 flex flex-col relative overflow-hidden">
+
+            <!-- ==============================================================
+                 TAB 1: LIVING ROOM (Horizontally Scrollable Diorama)
+                 ============================================================== -->
+            <section id="tab-room" class="flex-1 flex flex-col relative overflow-hidden">
+
+              <!-- Top Center Tactile Pill ("216 days TOGETHER") -->
+              <div class="absolute top-2 left-1/2 -translate-x-1/2 z-30">
+                <button onclick="switchTab('us')"
+                        class="clay-pill felt-stitched rounded-full px-3.5 py-1.5 flex items-center gap-2.5 cursor-pointer">
+                  <!-- Avatar 1 (Bead-eye clay) -->
+                  <div class="w-7 h-7 rounded-full flex items-center justify-center shadow-inner"
+                       style="background: var(--blush); border: 2px solid var(--ui-surface);">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24">
+                      <circle cx="12" cy="12" r="9" fill="#F4D3B8"/>
+                      <path d="M5 10 C6 4, 18 4, 19 10 C17 8, 7 8, 5 10 Z" fill="#5D4235"/>
+                      <circle cx="9.2" cy="12.5" r="1.2" fill="#2E221D"/>
+                      <circle cx="14.8" cy="12.5" r="1.2" fill="#2E221D"/>
+                      <circle cx="7.4" cy="14.2" r="1.3" fill="#E89A9A" opacity="0.75"/>
+                      <circle cx="16.6" cy="14.2" r="1.3" fill="#E89A9A" opacity="0.75"/>
+                      <path d="M10.8 14.8 Q12 16 13.2 14.8" fill="none" stroke="#5D4235" stroke-width="1.2" stroke-linecap="round"/>
+                    </svg>
+                  </div>
+
+                  <!-- Counter + Heartbeat -->
+                  <div class="flex flex-col items-center leading-none">
+                    <div class="flex items-baseline gap-1">
+                      <span class="font-display text-sm font-bold" style="color: var(--coral);">216</span>
+                      <span class="text-[10px] font-extrabold uppercase tracking-wide" style="color: var(--ui-text);">days</span>
+                    </div>
+                    <div class="flex items-center gap-1 mt-0.5">
+                      <svg class="w-10 h-2.5" viewBox="0 0 46 12">
+                        <path d="M1 6 L13 6 L17 2 L21 10 L25 3 L28 6 L45 6"
+                              fill="none" stroke="var(--coral)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                              class="heartbeat-line"/>
+                      </svg>
+                      <span class="text-[8px] font-extrabold tracking-widest uppercase" style="color: var(--ui-subtext);">TOGETHER</span>
+                    </div>
+                  </div>
+
+                  <!-- Avatar 2 (Bead-eye clay) -->
+                  <div class="w-7 h-7 rounded-full flex items-center justify-center shadow-inner"
+                       style="background: var(--denim); border: 2px solid var(--ui-surface);">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24">
+                      <circle cx="12" cy="12" r="9" fill="#F1CBAF"/>
+                      <path d="M4 11 C4 4, 20 4, 20 11 C18 7.5, 6 7.5, 4 11 Z" fill="#3B2E2A"/>
+                      <circle cx="9.2" cy="12.5" r="1.2" fill="#2E221D"/>
+                      <circle cx="14.8" cy="12.5" r="1.2" fill="#2E221D"/>
+                      <circle cx="7.4" cy="14.2" r="1.3" fill="#E89A9A" opacity="0.75"/>
+                      <circle cx="16.6" cy="14.2" r="1.3" fill="#E89A9A" opacity="0.75"/>
+                      <path d="M10.8 14.8 Q12 16 13.2 14.8" fill="none" stroke="#3B2E2A" stroke-width="1.2" stroke-linecap="round"/>
+                    </svg>
+                  </div>
+                </button>
+              </div>
+
+              <!-- Subtle Scroll Hint Pill -->
+              <div id="scroll-hint" class="absolute top-16 left-1/2 -translate-x-1/2 z-20 pointer-events-none transition-opacity duration-500">
+                <div class="px-2.5 py-0.5 rounded-full text-[10px] font-bold shadow-sm"
+                     style="background: color-mix(in srgb, var(--ui-surface) 85%, transparent); color: var(--ui-subtext);">
+                  ← Drag room left &amp; right →
+                </div>
+              </div>
+
+              <!-- HORIZONTALLY SCROLLABLE DIORAMA VIEWPORT -->
+              <div id="room-scroll" class="flex-1 overflow-x-auto overflow-y-hidden no-scrollbar cursor-grab active:cursor-grabbing relative select-none">
+
+                <!-- 860px Wide Diorama Canvas -->
+                <div id="room-canvas" class="w-[860px] h-full relative overflow-hidden">
+
+                  <!-- Warm Lamp Night Radial Glow Overlay -->
+                  <div class="absolute inset-0 pointer-events-none z-20 transition-opacity duration-500"
+                       style="opacity: var(--lamp-glow); background: radial-gradient(circle at 460px 260px, rgba(255, 208, 128, 0.24) 0%, rgba(255, 168, 88, 0.08) 42%, rgba(20, 14, 10, 0.48) 100%);"></div>
+
+                  <!-- ========================================================
+                       LAYER 1: BACKGROUND WALL & WOODEN FLOOR (Parallax)
+                       ======================================================== -->
+                  <div id="parallax-wall" class="absolute inset-0 pointer-events-none">
+                    <!-- Oatmeal Wall -->
+                    <div class="absolute top-0 left-0 right-0 h-[62%] transition-colors duration-300"
+                         style="background: linear-gradient(180deg, var(--wall) 0%, var(--wall-shadow) 100%);">
+                      <!-- Soft Wainscoting / Baseboard -->
+                      <div class="absolute bottom-0 left-0 right-0 h-5 border-t-2"
+                           style="background: var(--ui-surface-alt); border-color: var(--ui-border);"></div>
+                    </div>
+
+                    <!-- Warm Wooden Floor -->
+                    <div class="absolute bottom-0 left-0 right-0 h-[38%] transition-colors duration-300"
+                         style="background: repeating-linear-gradient(90deg, var(--floor) 0px, var(--floor) 68px, var(--floor-plank) 68px, var(--floor-plank) 70px);">
+                      <!-- Contact shadow along wall -->
+                      <div class="w-full h-6" style="background: linear-gradient(180deg, rgba(58,41,29,0.12), transparent);"></div>
+                    </div>
+                  </div>
+
+                  <!-- ========================================================
+                       LEFT ZONE (x: 20px – 260px): SHELVES & PASTEL FRIDGE
+                       ======================================================== -->
+                  <!-- Wall Shelf with Plant, Clay Camera, Candle -->
+                  <div class="absolute top-[118px] left-[36px] w-[184px] z-10">
+                    <!-- Items sitting on shelf -->
+                    <div class="flex items-end justify-around px-2 pb-0.5">
+                      <!-- Potted Plant -->
+                      <div class="flex flex-col items-center">
+                        <div class="flex -mb-1">
+                          <div class="w-3.5 h-5 rounded-full -rotate-12" style="background: var(--rug-deep);"></div>
+                          <div class="w-3.5 h-6 rounded-full -mx-1" style="background: var(--rug);"></div>
+                          <div class="w-3.5 h-5 rounded-full rotate-12" style="background: var(--rug-deep);"></div>
+                        </div>
+                        <div class="w-8 h-6 rounded-b-xl rounded-t-sm shadow-sm"
+                             style="background: var(--coral); box-shadow: inset 0 2px 3px rgba(255,255,255,0.3);"></div>
+                      </div>
+                      <!-- Clay Camera -->
+                      <div class="w-10 h-7 rounded-xl relative flex items-center justify-center shadow-sm"
+                           style="background: var(--denim); box-shadow: inset 0 2px 3px rgba(255,255,255,0.35);">
+                        <div class="w-3 h-1.5 rounded-t-md absolute -top-1 left-2" style="background: var(--butter);"></div>
+                        <div class="w-4.5 h-4.5 w-[18px] h-[18px] rounded-full border-2 border-[#FFFBF5]" style="background: #3A322E;"></div>
+                      </div>
+                      <!-- Cozy Candle -->
+                      <div class="flex flex-col items-center">
+                        <div class="w-2 h-3 rounded-full mb-0.5" style="background: var(--butter); box-shadow: 0 0 10px var(--butter);"></div>
+                        <div class="w-5 h-7 rounded-md" style="background: #FFFBF5; border: 1.5px solid var(--ui-border);"></div>
+                      </div>
+                    </div>
+                    <!-- Wooden Shelf Board -->
+                    <div class="h-3.5 rounded-full shadow-md"
+                         style="background: var(--wood); box-shadow: 0 5px 8px rgba(58,41,29,0.22), inset 0 2px 2px rgba(255,255,255,0.25);"></div>
+                  </div>
+
+                  <!-- INTERACTIVE FRIDGE / CABINET WITH PINNED NOTE -->
+                  <div onclick="openFridgeModal()"
+                       class="room-interactive absolute top-[205px] left-[42px] w-[142px] h-[220px] rounded-[28px] z-10 p-3 flex flex-col justify-between"
+                       style="background: linear-gradient(160deg, #E8F1EC 0%, #CEE0D6 100%); border: 3px solid #B5CBBF; box-shadow: 0 14px 24px -6px rgba(58,41,29,0.24), inset 4px 4px 8px rgba(255,255,255,0.75);">
+                    <!-- Top Fridge Door -->
+                    <div class="relative h-[58%] border-b-2 border-[#B5CBBF] pb-2">
+                      <!-- Clay Handle -->
+                      <div class="w-2.5 h-10 rounded-full absolute right-1 top-6"
+                           style="background: var(--wood); box-shadow: 2px 3px 5px rgba(58,41,29,0.2);"></div>
+                      <!-- Pinned Sticky Note -->
+                      <div class="w-[82px] rounded-xl p-2 -rotate-3 shadow-md relative mt-2 ml-1"
+                           style="background: var(--butter); color: #4A3928; border: 1.5px dashed rgba(133, 98, 45, 0.35);">
+                        <div class="w-2.5 h-2.5 rounded-full mx-auto -mt-3 mb-1 shadow-sm" style="background: var(--coral);"></div>
+                        <div class="text-[8px] font-extrabold uppercase tracking-wider opacity-75">Fridge Note</div>
+                        <div id="room-fridge-preview" class="text-[9px] font-bold leading-tight mt-0.5 line-clamp-3">
+                          Don't forget our movie night tonight! 🍿
+                        </div>
+                      </div>
+                    </div>
+                    <!-- Bottom Cabinet Door -->
+                    <div class="relative flex-1 pt-2 flex items-center justify-center">
+                      <div class="w-2.5 h-8 rounded-full absolute right-1 top-3"
+                           style="background: var(--wood);"></div>
+                      <span class="text-[9px] font-extrabold px-2 py-0.5 rounded-full"
+                            style="background: rgba(255,255,255,0.65); color: #5B6E64;">Tap to read</span>
+                    </div>
+                  </div>
+
+                  <!-- ========================================================
+                       WALL ZONE (x: 225px – 640px): CALENDAR, POLAROIDS, GLOBE
+                       ======================================================== -->
+                  <!-- INTERACTIVE TACTILE STITCHED CALENDAR -->
+                  <div onclick="openCalendarModal()"
+                       class="room-interactive absolute top-[110px] left-[242px] w-[108px] rounded-2xl p-2 z-10 felt-stitched"
+                       style="background: var(--ui-surface); border: 2.5px solid var(--ui-border); box-shadow: 0 10px 18px -5px rgba(58,41,29,0.2);">
+                    <!-- Calendar Header -->
+                    <div class="rounded-lg py-1 text-center text-[10px] font-extrabold tracking-wide text-white"
+                         style="background: var(--coral);">
+                      DEC 2026
+                    </div>
+                    <!-- Mini Calendar Dots Grid -->
+                    <div class="grid grid-cols-5 gap-1.5 p-1.5 mt-1">
+                      <span class="w-2.5 h-2.5 rounded-full" style="background: var(--butter);"></span>
+                      <span class="w-2.5 h-2.5 rounded-full" style="background: var(--rug);"></span>
+                      <span class="w-2.5 h-2.5 rounded-full" style="background: var(--blush);"></span>
+                      <span class="w-2.5 h-2.5 rounded-full" style="background: var(--denim);"></span>
+                      <span class="w-2.5 h-2.5 rounded-full" style="background: var(--coral);"></span>
+                      <span class="w-2.5 h-2.5 rounded-full" style="background: var(--ui-surface-alt);"></span>
+                      <span class="w-2.5 h-2.5 rounded-full" style="background: var(--butter);"></span>
+                      <span class="w-2.5 h-2.5 rounded-full" style="background: var(--rug);"></span>
+                      <span class="w-2.5 h-2.5 rounded-full ring-2 ring-[#D97A64]" style="background: var(--coral);"></span>
+                      <span class="w-2.5 h-2.5 rounded-full" style="background: var(--ui-surface-alt);"></span>
+                    </div>
+                    <div class="text-center text-[8px] font-extrabold mt-0.5" style="color: var(--ui-subtext);">Mood Journal</div>
+                  </div>
+
+                  <!-- INTERACTIVE POLAROIDS ON TWINE WITH CLOTHESPINS -->
+                  <div class="absolute top-[102px] left-[372px] w-[205px] h-[112px] z-10">
+                    <!-- Twine String SVG -->
+                    <svg class="w-full h-8 overflow-visible" viewBox="0 0 205 32">
+                      <path d="M 0 6 Q 102 26 205 6" fill="none" stroke="var(--wood)" stroke-width="2" stroke-dasharray="3 2"/>
+                    </svg>
+                    <!-- Polaroid 1 -->
+                    <div onclick="openPolaroidModal(0)"
+                         class="room-interactive absolute top-3 left-3 w-[68px] bg-[#FFFBF5] p-1.5 pb-3.5 rounded-lg shadow-md -rotate-6 border border-[#E5D8C8]">
+                      <div class="w-2 h-4 rounded-sm mx-auto -mt-3.5 mb-1" style="background: var(--wood);"></div>
+                      <div class="w-full h-11 rounded-sm flex items-center justify-center text-xl" style="background: #F4DFC8;">🏖️</div>
+                      <div class="text-[7px] font-bold text-center mt-1 text-[#6E5C50]">Beach Day</div>
+                    </div>
+                    <!-- Polaroid 2 -->
+                    <div onclick="openPolaroidModal(1)"
+                         class="room-interactive absolute top-4 left-[105px] w-[68px] bg-[#FFFBF5] p-1.5 pb-3.5 rounded-lg shadow-md rotate-6 border border-[#E5D8C8]">
+                      <div class="w-2 h-4 rounded-sm mx-auto -mt-3.5 mb-1" style="background: var(--wood);"></div>
+                      <div class="w-full h-11 rounded-sm flex items-center justify-center text-xl" style="background: #DCE8E0;">☕</div>
+                      <div class="text-[7px] font-bold text-center mt-1 text-[#6E5C50]">Cafe Date</div>
+                    </div>
+                  </div>
+
+                  <!-- INTERACTIVE TACTILE GLOBE ON SHELF (Opens Location Tab) -->
+                  <div onclick="switchTab('location')"
+                       class="room-interactive absolute top-[125px] left-[620px] w-[124px] z-10 flex flex-col items-center">
+                    <!-- Clay Globe -->
+                    <div class="relative flex flex-col items-center mb-0.5">
+                      <div class="w-16 h-16 rounded-full relative overflow-hidden shadow-md"
+                           style="background: var(--denim); border: 2.5px solid #67839A; box-shadow: inset -5px -5px 10px rgba(40,60,78,0.28), inset 4px 4px 8px rgba(255,255,255,0.35);">
+                        <!-- Felt Continents -->
+                        <div class="w-7 h-5 rounded-full absolute top-2 left-2 rotate-12" style="background: var(--rug);"></div>
+                        <div class="w-8 h-6 rounded-full absolute bottom-2 right-1 -rotate-12" style="background: var(--rug);"></div>
+                        <!-- Tiny Coral Pin -->
+                        <div class="w-2.5 h-2.5 rounded-full absolute top-4 right-4 shadow-sm" style="background: var(--coral);"></div>
+                      </div>
+                      <!-- Wooden Stand -->
+                      <div class="w-2 h-2.5" style="background: var(--wood-deep);"></div>
+                      <div class="w-10 h-2.5 rounded-full" style="background: var(--wood);"></div>
+                    </div>
+                    <!-- Shelf Board -->
+                    <div class="w-full h-3.5 rounded-full shadow-md"
+                         style="background: var(--wood); box-shadow: 0 5px 8px rgba(58,41,29,0.22);"></div>
+                    <span class="mt-1 text-[9px] font-extrabold px-2 py-0.5 rounded-full shadow-sm"
+                          style="background: var(--ui-surface); color: var(--coral);">4.2 km • Map</span>
+                  </div>
+
+                  <!-- ========================================================
+                       CENTER LOUNGE (x: 245px – 640px): COUCH, COUPLE, RUG, PET
+                       ======================================================== -->
+                  <!-- Fringed Sage Rug -->
+                  <div class="absolute bottom-[56px] left-[255px] w-[390px] h-[116px] rounded-[46px] z-10 felt-stitched"
+                       style="background: var(--rug); border: 3px solid var(--rug-deep); box-shadow: 0 10px 18px -6px rgba(58,41,29,0.22);">
+                    <!-- Rug Fringe Left & Right -->
+                    <div class="absolute -left-2.5 top-5 bottom-5 flex flex-col justify-between">
+                      <span class="w-3 h-1.5 rounded-full bg-[#EFE5D8]"></span>
+                      <span class="w-3 h-1.5 rounded-full bg-[#EFE5D8]"></span>
+                      <span class="w-3 h-1.5 rounded-full bg-[#EFE5D8]"></span>
+                      <span class="w-3 h-1.5 rounded-full bg-[#EFE5D8]"></span>
+                    </div>
+                    <div class="absolute -right-2.5 top-5 bottom-5 flex flex-col justify-between">
+                      <span class="w-3 h-1.5 rounded-full bg-[#EFE5D8]"></span>
+                      <span class="w-3 h-1.5 rounded-full bg-[#EFE5D8]"></span>
+                      <span class="w-3 h-1.5 rounded-full bg-[#EFE5D8]"></span>
+                      <span class="w-3 h-1.5 rounded-full bg-[#EFE5D8]"></span>
+                    </div>
+                  </div>
+
+                  <!-- Tufted Beige Couch -->
+                  <div class="absolute top-[258px] left-[285px] w-[315px] h-[142px] z-10">
+                    <!-- Couch Backrest -->
+                    <div class="w-[276px] h-[88px] mx-auto rounded-t-[34px] relative flex items-center justify-around px-6"
+                         style="background: var(--couch); border: 2.5px solid var(--couch-deep); box-shadow: inset 0 6px 10px rgba(255,255,255,0.35);">
+                      <!-- Tufted Buttons -->
+                      <span class="w-2.5 h-2.5 rounded-full shadow-inner" style="background: var(--couch-deep);"></span>
+                      <span class="w-2.5 h-2.5 rounded-full shadow-inner" style="background: var(--couch-deep);"></span>
+                      <span class="w-2.5 h-2.5 rounded-full shadow-inner" style="background: var(--couch-deep);"></span>
+                    </div>
+                    <!-- Throw Pillows -->
+                    <div class="w-11 h-11 rounded-2xl absolute top-8 left-7 -rotate-12 shadow-sm"
+                         style="background: var(--coral); border: 2px dashed rgba(255,255,255,0.35);"></div>
+                    <div class="w-11 h-11 rounded-2xl absolute top-8 right-7 rotate-12 shadow-sm"
+                         style="background: var(--butter); border: 2px dashed rgba(133,98,45,0.3);"></div>
+                    <!-- Couch Seat Cushion -->
+                    <div class="w-full h-[58px] -mt-4 rounded-[26px] relative"
+                         style="background: var(--couch); border: 2.5px solid var(--couch-deep); box-shadow: 0 12px 18px -6px rgba(58,41,29,0.28), inset 0 4px 6px rgba(255,255,255,0.35);">
+                      <!-- Armrests -->
+                      <div class="w-10 h-16 rounded-2xl absolute -left-1 -top-5"
+                           style="background: var(--couch); border: 2.5px solid var(--couch-deep);"></div>
+                      <div class="w-10 h-16 rounded-2xl absolute -right-1 -top-5"
+                           style="background: var(--couch); border: 2.5px solid var(--couch-deep);"></div>
+                    </div>
+                    <!-- Wooden Legs -->
+                    <div class="flex justify-between px-8 -mt-1">
+                      <div class="w-4 h-4 rounded-b-lg" style="background: var(--wood-deep);"></div>
+                      <div class="w-4 h-4 rounded-b-lg" style="background: var(--wood-deep);"></div>
+                    </div>
+                  </div>
+
+                  <!-- COUPLE CHARACTER 1 (YOU - Left on Couch) -->
+                  <div id="char-you" onclick="openCharacterMenu('you', event)"
+                       class="room-interactive absolute top-[248px] left-[348px] z-20 flex flex-col items-center">
+                    <!-- Speech Bubble -->
+                    <div id="bubble-you" class="hidden mb-1 px-2.5 py-1 rounded-2xl text-[10px] font-extrabold shadow-md whitespace-nowrap"
+                         style="background: var(--ui-surface); color: var(--ui-text); border: 2px solid var(--ui-border);">
+                      Miss you! 💕
+                    </div>
+                    <!-- Chunky Clay Toy Character SVG -->
+                    <svg class="w-[74px] h-[94px] drop-shadow-md" viewBox="0 0 80 100">
+                      <!-- Knit Sweater Body -->
+                      <rect x="20" y="50" width="40" height="36" rx="18" fill="var(--blush)" stroke="#D49595" stroke-width="2.5"/>
+                      <!-- Yarn Stitch Detail -->
+                      <path d="M28 64 Q40 70 52 64" fill="none" stroke="#FFFBF5" stroke-width="2" stroke-dasharray="3 3" opacity="0.7"/>
+                      <!-- Rounded Clay Head -->
+                      <circle cx="40" cy="34" r="22" fill="#F4D3B8" stroke="#E0BA9B" stroke-width="2"/>
+                      <!-- Sculpted Hair -->
+                      <path d="M18 32 C18 10, 62 10, 62 32 C55 23, 25 23, 18 32 Z" fill="#5D4235"/>
+                      <!-- Bead Eyes -->
+                      <circle cx="32" cy="36" r="2.6" fill="#2E221D"/>
+                      <circle cx="48" cy="36" r="2.6" fill="#2E221D"/>
+                      <!-- Rosy Cheeks -->
+                      <ellipse cx="26" cy="40" rx="3.5" ry="2.2" fill="#E89A9A" opacity="0.8"/>
+                      <ellipse cx="54" cy="40" rx="3.5" ry="2.2" fill="#E89A9A" opacity="0.8"/>
+                      <!-- Gentle Smile -->
+                      <path d="M36 42 Q40 46 44 42" fill="none" stroke="#5D4235" stroke-width="2" stroke-linecap="round"/>
+                    </svg>
+                    <span id="badge-you" class="px-2 py-0.5 -mt-2 rounded-full text-[9px] font-extrabold shadow-sm"
+                          style="background: var(--ui-surface); color: var(--ui-text); border: 1.5px solid var(--ui-border);">
+                      You • Free
+                    </span>
+                  </div>
+
+                  <!-- COUPLE CHARACTER 2 (ALEX - Right on Couch) -->
+                  <div id="char-alex" onclick="openCharacterMenu('alex', event)"
+                       class="room-interactive absolute top-[248px] left-[462px] z-20 flex flex-col items-center">
+                    <!-- Speech Bubble -->
+                    <div id="bubble-alex" class="hidden mb-1 px-2.5 py-1 rounded-2xl text-[10px] font-extrabold shadow-md whitespace-nowrap"
+                         style="background: var(--ui-surface); color: var(--ui-text); border: 2px solid var(--ui-border);">
+                      Hey! 👉💕
+                    </div>
+                    <!-- Chunky Clay Toy Character SVG -->
+                    <svg class="w-[74px] h-[94px] drop-shadow-md" viewBox="0 0 80 100">
+                      <!-- Knit Sweater Body -->
+                      <rect x="20" y="50" width="40" height="36" rx="18" fill="var(--denim)" stroke="#67839A" stroke-width="2.5"/>
+                      <path d="M28 64 Q40 70 52 64" fill="none" stroke="#FFFBF5" stroke-width="2" stroke-dasharray="3 3" opacity="0.6"/>
+                      <!-- Rounded Clay Head -->
+                      <circle cx="40" cy="34" r="22" fill="#F1CBAF" stroke="#DCAA89" stroke-width="2"/>
+                      <!-- Sculpted Hair -->
+                      <path d="M17 31 C18 9, 62 9, 63 31 C56 20, 24 20, 17 31 Z" fill="#3B2E2A"/>
+                      <!-- Bead Eyes -->
+                      <circle cx="32" cy="36" r="2.6" fill="#2E221D"/>
+                      <circle cx="48" cy="36" r="2.6" fill="#2E221D"/>
+                      <!-- Rosy Cheeks -->
+                      <ellipse cx="26" cy="40" rx="3.5" ry="2.2" fill="#E89A9A" opacity="0.75"/>
+                      <ellipse cx="54" cy="40" rx="3.5" ry="2.2" fill="#E89A9A" opacity="0.75"/>
+                      <!-- Smile -->
+                      <path d="M36 42 Q40 46 44 42" fill="none" stroke="#3B2E2A" stroke-width="2" stroke-linecap="round"/>
+                    </svg>
+                    <span id="badge-alex" class="px-2 py-0.5 -mt-2 rounded-full text-[9px] font-extrabold shadow-sm"
+                          style="background: var(--ui-surface); color: var(--ui-text); border: 1.5px solid var(--ui-border);">
+                      Alex • Free
+                    </span>
+                  </div>
+
+                  <!-- Cozy Props on Rug: Open Laptop, Snack Bowl, Slippers -->
+                  <div class="absolute bottom-[82px] left-[325px] z-10 flex items-end gap-5 pointer-events-none">
+                    <!-- Open Clay Laptop -->
+                    <div class="flex flex-col items-center">
+                      <div class="w-10 h-7 rounded-t-md border-2 border-[#7E9BB2]" style="background: #E8F1F5;"></div>
+                      <div class="w-12 h-2 rounded-b-md" style="background: #7E9BB2;"></div>
+                    </div>
+                    <!-- Snack Bowl -->
+                    <div class="w-9 h-6 rounded-b-2xl rounded-t-sm flex items-start justify-center -mt-1"
+                         style="background: var(--coral); box-shadow: inset 0 2px 3px rgba(255,255,255,0.3);">
+                      <span class="text-xs -mt-2">🍿</span>
+                    </div>
+                    <!-- Cozy Slippers -->
+                    <div class="flex gap-1.5">
+                      <div class="w-5 h-3.5 rounded-full" style="background: var(--blush); border: 1.5px solid #D49595;"></div>
+                      <div class="w-5 h-3.5 rounded-full" style="background: var(--blush); border: 1.5px solid #D49595;"></div>
+                    </div>
+                  </div>
+
+                  <!-- INTERACTIVE PLUSH PET ON FLOOR -->
+                  <div id="plush-pet" onclick="tapPet(event)"
+                       class="room-interactive pet-idle absolute bottom-[72px] left-[505px] z-20 flex flex-col items-center">
+                    <svg class="w-[62px] h-[54px] drop-shadow-md" viewBox="0 0 70 60">
+                      <!-- Plush Corgi/Shiba Body -->
+                      <ellipse cx="36" cy="40" rx="20" ry="13" fill="#E8B982" stroke="#C99862" stroke-width="2"/>
+                      <ellipse cx="36" cy="44" rx="13" ry="7" fill="#FFFBF5"/>
+                      <!-- Ears -->
+                      <polygon points="15,18 22,8 27,20" fill="#E8B982" stroke="#C99862" stroke-width="2" stroke-linejoin="round"/>
+                      <polygon points="34,20 39,8 45,18" fill="#E8B982" stroke="#C99862" stroke-width="2" stroke-linejoin="round"/>
+                      <!-- Head -->
+                      <circle cx="30" cy="27" r="14" fill="#E8B982" stroke="#C99862" stroke-width="2"/>
+                      <ellipse cx="30" cy="31" rx="9" ry="6" fill="#FFFBF5"/>
+                      <!-- Bead Eyes & Nose -->
+                      <circle cx="24" cy="26" r="2" fill="#2E221D"/>
+                      <circle cx="35" cy="26" r="2" fill="#2E221D"/>
+                      <ellipse cx="29.5" cy="30" rx="2.5" ry="1.8" fill="#4A372E"/>
+                      <!-- Fluffy Tail -->
+                      <circle cx="56" cy="34" r="5" fill="#FFFBF5" stroke="#C99862" stroke-width="1.5"/>
+                    </svg>
+                    <span class="text-[8px] font-extrabold px-1.5 py-0.5 -mt-1 rounded-full shadow-sm"
+                          style="background: var(--ui-surface); color: var(--ui-subtext);">Mochi</span>
+                  </div>
+
+                  <!-- Cozy Side Table & Floor Lamp (Right Zone) -->
+                  <div class="absolute top-[250px] left-[690px] z-10 flex flex-col items-center pointer-events-none">
+                    <!-- Warm Lamp Shade -->
+                    <div class="w-16 h-11 rounded-t-2xl rounded-b-md shadow-md"
+                         style="background: var(--butter); border: 2px solid #D4B26A; box-shadow: 0 0 24px rgba(242, 210, 139, var(--lamp-glow));"></div>
+                    <div class="w-2.5 h-24" style="background: var(--wood);"></div>
+                    <div class="w-12 h-3 rounded-full" style="background: var(--wood-deep);"></div>
+                  </div>
+
+                  <!-- FLOATING CHARACTER ACTION PILL (Poke / Heart / Busy-Free) -->
+                  <div id="char-action-menu" class="hidden absolute z-30 clay-pill rounded-full p-1.5 flex items-center gap-1.5 shadow-xl">
+                    <button onclick="triggerCharAction('poke')" class="px-2.5 py-1 rounded-full text-[10px] font-extrabold"
+                            style="background: var(--butter); color: #4A3928;">👉 Poke</button>
+                    <button onclick="triggerCharAction('heart')" class="px-2.5 py-1 rounded-full text-[10px] font-extrabold"
+                            style="background: var(--blush); color: #5C2E2E;">💖 Heart</button>
+                    <button onclick="triggerCharAction('status')" class="px-2.5 py-1 rounded-full text-[10px] font-extrabold"
+                            style="background: var(--rug); color: #24382E;">✨ Status</button>
+                  </div>
+
+                </div>
+              </div>
+            </section>
+
+            <!-- ==============================================================
+                 TAB 2: LOCATION (Warm Stylized Couple Map)
+                 ============================================================== -->
+            <section id="tab-location" class="hidden flex-1 flex flex-col relative overflow-hidden">
+              <div class="flex-1 relative overflow-hidden" style="background: var(--wall-shadow);">
+                <!-- Warm Felt-Toned Vector Map -->
+                <svg viewBox="0 0 360 560" class="w-full h-full object-cover">
+                  <rect width="360" height="560" style="fill: var(--wall);"/>
+                  <!-- Soft Sage Parks -->
+                  <rect x="18" y="45" width="115" height="95" rx="28" style="fill: var(--rug); opacity: 0.55;"/>
+                  <rect x="230" y="275" width="118" height="125" rx="30" style="fill: var(--rug); opacity: 0.55;"/>
+                  <!-- Denim River -->
+                  <path d="M -20 245 Q 115 205 190 255 T 380 195 L 380 238 Q 250 280 180 295 T -20 285 Z"
+                        style="fill: var(--denim); opacity: 0.45;"/>
+                  <!-- Cream Roads -->
+                  <path d="M 0 158 L 360 148" stroke-width="11" style="stroke: var(--ui-surface);" fill="none"/>
+                  <path d="M 132 0 L 140 560" stroke-width="11" style="stroke: var(--ui-surface);" fill="none"/>
+                  <path d="M 232 0 L 224 560" stroke-width="9" style="stroke: var(--ui-surface);" fill="none"/>
+                  <path d="M 0 315 L 360 325" stroke-width="9" style="stroke: var(--ui-surface);" fill="none"/>
+
+                  <!-- Dashed Stitched Route -->
+                  <path d="M 108 162 C 155 105, 215 250, 256 218"
+                        fill="none" stroke-width="4" stroke-dasharray="8 6" stroke-linecap="round"
+                        style="stroke: var(--coral);"/>
+
+                  <!-- Distance Pill on Map -->
+                  <g transform="translate(182, 180)">
+                    <rect x="-42" y="-14" width="84" height="28" rx="14" style="fill: var(--coral);"/>
+                    <text x="0" y="4" text-anchor="middle" font-size="11" font-weight="800" fill="#FFFBF5">4.2 km apart</text>
+                  </g>
+
+                  <!-- Pin 1: You -->
+                  <g transform="translate(108, 162)">
+                    <circle r="22" style="fill: var(--ui-surface); stroke: var(--blush); stroke-width: 3.5;"/>
+                    <circle r="13" fill="#F4D3B8"/>
+                    <circle cx="-4" cy="0" r="1.8" fill="#2E221D"/>
+                    <circle cx="4" cy="0" r="1.8" fill="#2E221D"/>
+                    <rect x="-20" y="25" width="40" height="16" rx="8" style="fill: var(--ui-surface);"/>
+                    <text x="0" y="36" text-anchor="middle" font-size="9" font-weight="800" style="fill: var(--ui-text);">You</text>
+                  </g>
+
+                  <!-- Pin 2: Alex -->
+                  <g transform="translate(256, 218)">
+                    <circle r="22" style="fill: var(--ui-surface); stroke: var(--denim); stroke-width: 3.5;"/>
+                    <circle r="13" fill="#F1CBAF"/>
+                    <circle cx="-4" cy="0" r="1.8" fill="#2E221D"/>
+                    <circle cx="4" cy="0" r="1.8" fill="#2E221D"/>
+                    <rect x="-22" y="25" width="44" height="16" rx="8" style="fill: var(--ui-surface);"/>
+                    <text x="0" y="36" text-anchor="middle" font-size="9" font-weight="800" style="fill: var(--ui-text);">Alex</text>
+                  </g>
+                </svg>
+
+                <!-- Floating Clay Status Card -->
+                <div class="absolute bottom-3 left-3 right-3 clay-card felt-stitched p-4 space-y-3">
+                  <div class="flex items-center justify-between">
+                    <div>
+                      <div class="text-[10px] font-extrabold uppercase tracking-wider" style="color: var(--ui-subtext);">Live Distance</div>
+                      <div class="font-display text-2xl font-bold" style="color: var(--ui-text);">4.2 km apart</div>
+                    </div>
+                    <button onclick="refreshLocation(this)"
+                            class="clay-btn-primary px-3.5 py-2 rounded-2xl text-xs font-extrabold flex items-center gap-1.5">
+                      <svg class="w-3.5 h-3.5 refresh-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+                        <polyline points="21 3 21 9 15 9"/>
+                      </svg>
+                      Refresh
+                    </button>
+                  </div>
+
+                  <!-- Partner Battery Pill -->
+                  <div class="rounded-2xl p-2.5 flex items-center justify-between" style="background: var(--ui-surface-alt);">
+                    <div class="flex items-center gap-2">
+                      <span class="partner-bat-icon text-base">⚡</span>
+                      <div>
+                        <div class="text-xs font-extrabold">Alex's Battery</div>
+                        <div class="text-[10px] font-bold" style="color: var(--ui-subtext);">
+                          <span class="partner-bat-label">Charging</span> • <span class="last-updated-text">3m ago</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                      <div class="w-16 h-2.5 rounded-full overflow-hidden" style="background: var(--ui-border);">
+                        <div class="partner-bat-bar h-full rounded-full transition-all duration-300" style="width: 78%; background: var(--rug-deep);"></div>
+                      </div>
+                      <span class="partner-bat-pct text-xs font-extrabold tabular-nums">78%</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- ==============================================================
+                 TAB 3: US (Couple Status + Milestones)
+                 ============================================================== -->
+            <section id="tab-us" class="hidden flex-1 flex flex-col overflow-y-auto no-scrollbar px-4 pt-3 pb-5 space-y-4">
+              <!-- Couple Status Card -->
+              <div class="clay-card felt-stitched p-4 text-center space-y-3">
+                <div class="flex items-center justify-center gap-4">
+                  <div class="flex flex-col items-center gap-1">
+                    <div class="w-14 h-14 rounded-full flex items-center justify-center shadow-md text-2xl"
+                         style="background: var(--blush); border: 3px solid var(--ui-surface);">🧸</div>
+                    <span id="us-status-you" class="text-[10px] font-extrabold px-2 py-0.5 rounded-full"
+                          style="background: var(--ui-surface-alt);">You • Free</span>
+                  </div>
+
+                  <div class="flex flex-col items-center">
+                    <div class="font-display text-3xl font-bold leading-none" style="color: var(--coral);">216</div>
+                    <div class="text-[10px] font-extrabold uppercase tracking-wider mt-0.5" style="color: var(--ui-subtext);">Days Together</div>
+                    <svg class="w-12 h-3 mt-1" viewBox="0 0 46 12">
+                      <path d="M1 6 L13 6 L17 2 L21 10 L25 3 L28 6 L45 6"
+                            fill="none" stroke="var(--coral)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                            class="heartbeat-line"/>
+                    </svg>
+                  </div>
+
+                  <div class="flex flex-col items-center gap-1">
+                    <div class="w-14 h-14 rounded-full flex items-center justify-center shadow-md text-2xl"
+                         style="background: var(--denim); border: 3px solid var(--ui-surface);">🐱</div>
+                    <span id="us-status-alex" class="text-[10px] font-extrabold px-2 py-0.5 rounded-full"
+                          style="background: var(--ui-surface-alt);">Alex • Free</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Milestones Header + Add Button -->
+              <div class="flex items-center justify-between px-1">
+                <div>
+                  <h2 class="font-display text-lg font-bold">Milestones</h2>
+                  <p class="text-[11px] font-semibold" style="color: var(--ui-subtext);">Syncs to your 2×2 Clay Widget</p>
+                </div>
+                <button onclick="toggleMilestoneForm()"
+                        class="clay-btn-primary px-3 py-1.5 rounded-2xl text-xs font-extrabold">
+                  + Add Milestone
+                </button>
+              </div>
+
+              <!-- Inline Add Milestone Form -->
+              <div id="milestone-form" class="hidden clay-card p-3.5 space-y-2.5">
+                <input id="ms-title" type="text" placeholder="Milestone title (e.g., Japan Trip)"
+                       class="w-full px-3 py-2 rounded-xl text-xs font-bold outline-none border-2"
+                       style="background: var(--ui-bg); border-color: var(--ui-border); color: var(--ui-text);"/>
+                <div class="flex gap-2">
+                  <input id="ms-days" type="number" min="1" max="365" value="18"
+                         class="w-24 px-3 py-2 rounded-xl text-xs font-bold outline-none border-2"
+                         style="background: var(--ui-bg); border-color: var(--ui-border); color: var(--ui-text);"/>
+                  <button onclick="addMilestone()"
+                          class="flex-1 clay-btn-primary py-2 rounded-xl text-xs font-extrabold">
+                    Save Milestone
+                  </button>
+                </div>
+              </div>
+
+              <!-- Milestones List -->
+              <div id="milestones-list" class="space-y-2.5">
+                <!-- Populated by JS -->
+              </div>
+            </section>
+
+            <!-- ==============================================================
+                 3-BUTTON TACTILE CLAY/FELT BOTTOM NAVIGATION BAR
+                 (Location | Room [elevated] | Us — No Talk, No Store)
+                 ============================================================== -->
+            <div class="px-4 pb-3 pt-1.5 shrink-0 z-30" style="background: var(--ui-bg);">
+              <nav class="clay-pill rounded-full h-14 px-3 flex items-center justify-around relative">
+                <button onclick="switchTab('location')" id="nav-location"
+                        class="flex flex-col items-center justify-center w-20 py-1 rounded-full transition-all">
+                  <span class="text-base leading-none">🌍</span>
+                  <span class="text-[10px] font-extrabold mt-0.5">Location</span>
+                </button>
+
+                <!-- Elevated Center Room Button -->
+                <button onclick="switchTab('room')" id="nav-room"
+                        class="w-16 h-16 -mt-6 rounded-full flex flex-col items-center justify-center shadow-lg transition-transform active:scale-95"
+                        style="background: var(--coral); color: #FFFBF5; border: 3px solid var(--ui-surface);">
+                  <span class="text-xl leading-none">🏠</span>
+                  <span class="text-[9px] font-extrabold mt-0.5">Room</span>
+                </button>
+
+                <button onclick="switchTab('us')" id="nav-us"
+                        class="flex flex-col items-center justify-center w-20 py-1 rounded-full transition-all">
+                  <span class="text-base leading-none">💞</span>
+                  <span class="text-[10px] font-extrabold mt-0.5">Us</span>
+                </button>
+              </nav>
+            </div>
+
+            <!-- ==============================================================
+                 MODAL 1: FRIDGE NOTE CLOSE-UP
+                 ============================================================== -->
+            <div id="modal-fridge" class="hidden absolute inset-0 z-50 bg-black/45 backdrop-blur-[2px] flex items-center justify-center p-5">
+              <div class="w-full rounded-[30px] p-5 shadow-2xl relative felt-stitched space-y-4"
+                   style="background: var(--butter); color: #4A3928; border: 3px solid #D9B66B;">
+                <!-- Magnet -->
+                <div class="w-7 h-7 rounded-full mx-auto -mt-8 shadow-md flex items-center justify-center text-xs"
+                     style="background: var(--coral); color: white; border: 2px solid #FFFBF5;">📌</div>
+                <div class="flex items-center justify-between">
+                  <div class="flex items-center gap-2">
+                    <span class="w-8 h-8 rounded-full flex items-center justify-center text-sm" style="background: var(--denim);">🐱</span>
+                    <div>
+                      <div class="text-xs font-extrabold">Alex's Fridge Note</div>
+                      <div id="fridge-timestamp" class="text-[10px] font-bold opacity-70">Today, 8:15 AM</div>
+                    </div>
+                  </div>
+                  <button onclick="closeModal('modal-fridge')" class="w-7 h-7 rounded-full font-extrabold text-xs bg-black/10">✕</button>
+                </div>
+
+                <!-- Read Mode -->
+                <p id="fridge-note-text" class="text-sm font-bold leading-relaxed min-h-[64px]">
+                  Don't forget our movie night tonight! I'll grab the caramel popcorn on my way over 🍿💕
+                </p>
+
+                <!-- Edit Mode -->
+                <textarea id="fridge-note-input" rows="3"
+                          class="hidden w-full rounded-2xl p-3 text-xs font-bold outline-none border-2 border-[#C7A155] bg-[#FFF8E6] text-[#4A3928]"></textarea>
+
+                <div class="flex justify-end gap-2">
+                  <button id="btn-edit-fridge" onclick="toggleEditFridge()"
+                          class="px-4 py-2 rounded-2xl text-xs font-extrabold bg-[#4A3928] text-[#FFF8E6]">
+                    ✏️ Edit Note
+                  </button>
+                  <button id="btn-save-fridge" onclick="saveFridgeNote()"
+                          class="hidden px-4 py-2 rounded-2xl text-xs font-extrabold"
+                          style="background: var(--coral); color: #FFFBF5;">
+                    ✓ Save Note
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- ==============================================================
+                 MODAL 2: TACTILE CALENDAR & MOOD JOURNAL
+                 ============================================================== -->
+            <div id="modal-calendar" class="hidden absolute inset-0 z-50 bg-black/45 backdrop-blur-[2px] flex items-end justify-center p-3">
+              <div class="w-full max-h-[88%] clay-card p-4 flex flex-col space-y-3 overflow-y-auto no-scrollbar">
+                <div class="flex items-center justify-between">
+                  <div>
+                    <h3 class="font-display text-base font-bold">December 2026</h3>
+                    <p class="text-[10px] font-bold" style="color: var(--ui-subtext);">Tap a day to log your mood</p>
+                  </div>
+                  <button onclick="closeModal('modal-calendar')" class="w-8 h-8 rounded-full font-extrabold text-xs"
+                          style="background: var(--ui-surface-alt);">✕</button>
+                </div>
+
+                <!-- Calendar Grid View -->
+                <div id="cal-grid-view" class="space-y-3">
+                  <div class="grid grid-cols-7 gap-1 text-center text-[10px] font-extrabold" style="color: var(--ui-subtext);">
+                    <span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span>
+                  </div>
+                  <div id="calendar-days-grid" class="grid grid-cols-7 gap-1.5">
+                    <!-- Populated by JS -->
+                  </div>
+                  <button onclick="openAddMoodView(19)" class="w-full clay-btn-primary py-2.5 rounded-2xl text-xs font-extrabold">
+                    + Add Entry for Today (Dec 19)
+                  </button>
+                </div>
+
+                <!-- Add Mood Entry View -->
+                <div id="cal-entry-view" class="hidden space-y-3">
+                  <div class="flex items-center justify-between">
+                    <span id="cal-selected-day-label" class="text-xs font-extrabold" style="color: var(--coral);">Log Mood • Dec 19</span>
+                    <button onclick="showCalGrid()" class="text-[11px] font-bold underline" style="color: var(--ui-subtext);">← Back</button>
+                  </div>
+
+                  <!-- 8 Clay Mood Picker Icons -->
+                  <div>
+                    <div class="text-[10px] font-extrabold uppercase tracking-wider mb-1.5" style="color: var(--ui-subtext);">How are you feeling?</div>
+                    <div id="mood-picker-grid" class="grid grid-cols-4 gap-2">
+                      <!-- Populated by JS -->
+                    </div>
+                  </div>
+
+                  <!-- 8 Reason / Tag Chips -->
+                  <div>
+                    <div class="text-[10px] font-extrabold uppercase tracking-wider mb-1.5" style="color: var(--ui-subtext);">What's it about?</div>
+                    <div id="tag-picker-grid" class="flex flex-wrap gap-1.5">
+                      <!-- Populated by JS -->
+                    </div>
+                  </div>
+
+                  <button onclick="saveMoodEntry()" class="w-full clay-btn-primary py-2.5 rounded-2xl text-xs font-extrabold">
+                    Save to Calendar
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- ==============================================================
+                 MODAL 3: POLAROID MEMORY LIGHTBOX
+                 ============================================================== -->
+            <div id="modal-polaroid" class="hidden absolute inset-0 z-50 bg-black/55 backdrop-blur-[2px] flex items-center justify-center p-6">
+              <div class="w-full max-w-[270px] bg-[#FFFBF5] p-3.5 pb-6 rounded-2xl shadow-2xl border-2 border-[#E5D8C8] space-y-3 text-center">
+                <div id="polaroid-img" class="w-full h-44 rounded-xl flex items-center justify-center text-6xl" style="background: #F4DFC8;">🏖️</div>
+                <div>
+                  <h4 id="polaroid-title" class="font-display text-base font-bold text-[#46372E]">Sunny Beach Day</h4>
+                  <p id="polaroid-caption" class="text-xs font-semibold text-[#857266] mt-0.5">Our first sunset picnic by the water.</p>
+                </div>
+                <button onclick="closeModal('modal-polaroid')" class="clay-btn-primary px-5 py-2 rounded-2xl text-xs font-extrabold">
+                  Close Memory
+                </button>
+              </div>
+            </div>
+
+          </div>
+
+          <!-- ================================================================
+               MAIN VIEW B: ANDROID HOME SCREEN (CLAY WIDGETS)
+               ================================================================ -->
+          <div id="main-home-view" class="hidden flex-1 flex flex-col justify-between px-4 pb-3 pt-2 relative overflow-hidden"
+               style="background: var(--wallpaper);">
+            <!-- Android Clock -->
+            <div class="mt-1 px-2 select-none" style="color: var(--status-fg);">
+              <div class="text-xs font-bold opacity-80">Sat, Dec 19</div>
+              <div class="font-display text-5xl font-bold tracking-tight leading-none mt-1">9:41</div>
+            </div>
+
+            <!-- Clay Widgets Stack -->
+            <div class="space-y-3.5 my-auto">
+
+              <!-- 4x2 DISTANCE & BATTERY CLAY WIDGET -->
+              <div onclick="openAppOnTab('location')"
+                   class="clay-card felt-stitched p-4 cursor-pointer select-none">
+                <div class="flex items-center justify-between mb-2.5">
+                  <div class="flex items-center gap-1.5">
+                    <span class="w-2.5 h-2.5 rounded-full" style="background: var(--rug-deep);"></span>
+                    <span class="text-[10px] font-extrabold uppercase tracking-wider" style="color: var(--ui-subtext);">CloseBy • Live</span>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <span class="last-updated-text text-[10px] font-bold" style="color: var(--ui-subtext);">3m ago</span>
+                    <button onclick="event.stopPropagation(); refreshLocation(this)"
+                            class="w-7 h-7 rounded-full flex items-center justify-center"
+                            style="background: var(--ui-surface-alt); color: var(--ui-text);">
+                      <svg class="w-3.5 h-3.5 refresh-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+                        <polyline points="21 3 21 9 15 9"/>
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Two Bead-Eye Avatars + Dotted Line + 4.2 km -->
+                <div class="flex items-center justify-between gap-2 my-1">
+                  <div class="flex flex-col items-center gap-1">
+                    <div class="w-11 h-11 rounded-2xl flex items-center justify-center text-lg shadow-sm"
+                         style="background: var(--blush); border: 2px solid var(--ui-surface);">🧸</div>
+                    <span class="text-[10px] font-extrabold">You</span>
+                  </div>
+
+                  <div class="flex-1 flex flex-col items-center relative px-1 -mt-3">
+                    <div class="w-full border-b-2 border-dashed absolute top-1/2 -translate-y-1/2"
+                         style="border-color: var(--coral); opacity: 0.55;"></div>
+                    <div class="relative z-10 px-3 py-1 rounded-full text-xs font-extrabold shadow-sm"
+                         style="background: var(--coral); color: #FFFBF5;">
+                      4.2 km
+                    </div>
+                  </div>
+
+                  <div class="flex flex-col items-center gap-1">
+                    <div class="w-11 h-11 rounded-2xl flex items-center justify-center text-lg shadow-sm"
+                         style="background: var(--denim); border: 2px solid var(--ui-surface);">🐱</div>
+                    <span class="text-[10px] font-extrabold">Alex</span>
+                  </div>
+                </div>
+
+                <!-- Partner Battery Bar -->
+                <div class="mt-2.5 pt-2.5 border-t-2 border-dashed flex items-center justify-between gap-3"
+                     style="border-color: var(--ui-border);">
+                  <div class="flex items-center gap-1.5 text-[11px] font-extrabold">
+                    <span class="partner-bat-icon">⚡</span>
+                    <span>Alex's Battery</span>
+                  </div>
+                  <div class="flex items-center gap-2 flex-1 max-w-[135px]">
+                    <div class="flex-1 h-2.5 rounded-full overflow-hidden" style="background: var(--ui-surface-alt);">
+                      <div class="partner-bat-bar h-full rounded-full transition-all duration-300" style="width: 78%; background: var(--rug-deep);"></div>
+                    </div>
+                    <span class="partner-bat-pct text-[11px] font-extrabold tabular-nums">78%</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 2x2 ANNIVERSARY CLAY WIDGET + APP ICONS -->
+              <div class="grid grid-cols-2 gap-3.5">
+                <div onclick="openAppOnTab('us')"
+                     class="clay-card felt-stitched p-4 cursor-pointer select-none flex flex-col justify-between aspect-square">
+                  <div class="flex items-center justify-between">
+                    <span class="w-8 h-8 rounded-xl flex items-center justify-center text-sm" style="background: var(--blush);">💖</span>
+                    <span class="text-[9px] font-extrabold uppercase px-2 py-0.5 rounded-full" style="background: var(--ui-surface-alt); color: var(--ui-subtext);">Next</span>
+                  </div>
+                  <div class="my-auto pt-1">
+                    <div id="widget-ms-days" class="font-display text-3xl font-bold leading-none" style="color: var(--coral);">41</div>
+                    <div class="text-[10px] font-extrabold uppercase tracking-wider mt-0.5" style="color: var(--ui-subtext);">days left</div>
+                  </div>
+                  <div>
+                    <div id="widget-ms-title" class="text-xs font-extrabold truncate">3rd Anniversary</div>
+                    <div id="widget-ms-date" class="text-[10px] font-bold" style="color: var(--ui-subtext);">Jan 29, 2027</div>
+                  </div>
+                </div>
+
+                <!-- Minimal App Icons -->
+                <div class="grid grid-cols-2 gap-3 p-1 content-between">
+                  <button onclick="openAppOnTab('room')" class="flex flex-col items-center gap-1.5">
+                    <div class="w-[52px] h-[52px] rounded-2xl flex items-center justify-center text-xl shadow-md"
+                         style="background: var(--coral); color: #FFFBF5; border: 2px solid var(--ui-surface);">🏠</div>
+                    <span class="text-[10px] font-extrabold" style="color: var(--status-fg);">CloseBy</span>
+                  </button>
+                  <div class="flex flex-col items-center gap-1.5 opacity-80">
+                    <div class="w-[52px] h-[52px] rounded-2xl flex items-center justify-center text-xl clay-pill">📷</div>
+                    <span class="text-[10px] font-bold" style="color: var(--status-fg);">Photos</span>
+                  </div>
+                  <div class="flex flex-col items-center gap-1.5 opacity-80">
+                    <div class="w-[52px] h-[52px] rounded-2xl flex items-center justify-center text-xl clay-pill">🎵</div>
+                    <span class="text-[10px] font-bold" style="color: var(--status-fg);">Music</span>
+                  </div>
+                  <div class="flex flex-col items-center gap-1.5 opacity-80">
+                    <div class="w-[52px] h-[52px] rounded-2xl flex items-center justify-center text-xl clay-pill">💬</div>
+                    <span class="text-[10px] font-bold" style="color: var(--status-fg);">WhatsApp</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Gesture Bar -->
+            <div class="pt-3 flex justify-center">
+              <div class="w-28 h-1 rounded-full opacity-50" style="background: var(--status-fg);"></div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- ========================================================================
+       INTERACTIVE PROTOTYPE SCRIPT
+       ======================================================================== -->
+  <script>
+    // ------------------------------------------------------------------------
+    // STATE
+    // ------------------------------------------------------------------------
+    let mainView = 'app';
+    let currentTab = 'room';
+    let lighting = 'day';
+    let partnerFree = true;
+    let youFree = true;
+    let activeCharacter = 'alex';
+    let selectedCalendarDay = 19;
+    let selectedMood = 'Happy';
+    let selectedTags = new Set(['Romance']);
+    let notifTimer = null;
+
+    const MOODS = [
+      { name: 'Calm', icon: '😌', color: '#9CB3A6' },
+      { name: 'Happy', icon: '😊', color: '#F2D28B' },
+      { name: 'Sad', icon: '😢', color: '#7E9BB2' },
+      { name: 'Tired', icon: '😴', color: '#CBB091' },
+      { name: 'Angry', icon: '😤', color: '#D97A64' },
+      { name: 'Touched', icon: '🥹', color: '#EAB5B5' },
+      { name: 'Miserable', icon: '😣', color: '#8E8299' },
+      { name: 'Proud', icon: '🥰', color: '#E8A87C' }
+    ];
+
+    const TAGS = ['Study', 'Work', 'School', 'Weather', 'Family', 'Romance', 'Game', 'Friend'];
+
+    const calendarEntries = {
+      3: '#F2D28B',
+      7: '#9CB3A6',
+      11: '#EAB5B5',
+      14: '#7E9BB2',
+      18: '#D97A64'
+    };
+
+    const POLAROIDS = [
+      { icon: '🏖️', bg: '#F4DFC8', title: 'Sunny Beach Day', caption: 'Our first sunset picnic by the water.' },
+      { icon: '☕', bg: '#DCE8E0', title: 'Rainy Cafe Date', caption: 'Two oat lattes and sharing a croissant.' }
+    ];
+
+    let milestones = [
+      { title: '3rd Anniversary', days: 41, date: 'Jan 29, 2027', icon: '💍' },
+      { title: "Alex's Birthday", days: 77, date: 'Mar 6, 2027', icon: '🎂' },
+      { title: 'Weekend Cabin Trip', days: 112, date: 'Apr 10, 2027', icon: '🏕️' }
+    ];
+
+    // ------------------------------------------------------------------------
+    // VIEW & LIGHTING CONTROLS
+    // ------------------------------------------------------------------------
+    function setMainView(view) {
+      mainView = view;
+      document.getElementById('main-app-view').classList.toggle('hidden', view !== 'app');
+      document.getElementById('main-home-view').classList.toggle('hidden', view !== 'home');
+
+      const btnApp = document.getElementById('ctrl-view-app');
+      const btnHome = document.getElementById('ctrl-view-home');
+      if (view === 'app') {
+        btnApp.className = 'py-2.5 px-3 rounded-2xl text-xs font-bold border transition-all bg-[#D97A64] border-[#E89884] text-white shadow-md';
+        btnHome.className = 'py-2.5 px-3 rounded-2xl text-xs font-bold border transition-all bg-[#262329] border-white/10 text-stone-300 hover:text-white';
+      } else {
+        btnHome.className = 'py-2.5 px-3 rounded-2xl text-xs font-bold border transition-all bg-[#D97A64] border-[#E89884] text-white shadow-md';
+        btnApp.className = 'py-2.5 px-3 rounded-2xl text-xs font-bold border transition-all bg-[#262329] border-white/10 text-stone-300 hover:text-white';
+      }
+    }
+
+    function openAppOnTab(tab) {
+      setMainView('app');
+      switchTab(tab);
+    }
+
+    function setLighting(mode) {
+      lighting = mode;
+      document.getElementById('phone-screen').setAttribute('data-lighting', mode);
+      const btnDay = document.getElementById('ctrl-light-day');
+      const btnNight = document.getElementById('ctrl-light-night');
+      if (mode === 'day') {
+        btnDay.className = 'py-2.5 px-3 rounded-2xl text-xs font-bold border transition-all bg-[#F2D28B]/20 border-[#F2D28B]/60 text-[#F2D28B]';
+        btnNight.className = 'py-2.5 px-3 rounded-2xl text-xs font-bold border transition-all bg-[#262329] border-white/10 text-stone-300 hover:text-white';
+      } else {
+        btnNight.className = 'py-2.5 px-3 rounded-2xl text-xs font-bold border transition-all bg-[#F2D28B]/20 border-[#F2D28B]/60 text-[#F2D28B]';
+        btnDay.className = 'py-2.5 px-3 rounded-2xl text-xs font-bold border transition-all bg-[#262329] border-white/10 text-stone-300 hover:text-white';
+      }
+    }
+
+    function switchTab(tab) {
+      currentTab = tab;
+      ['room', 'location', 'us'].forEach(t => {
+        document.getElementById('tab-' + t).classList.toggle('hidden', t !== tab);
+      });
+
+      const navLoc = document.getElementById('nav-location');
+      const navUs = document.getElementById('nav-us');
+      navLoc.style.color = tab === 'location' ? 'var(--coral)' : 'var(--ui-subtext)';
+      navUs.style.color = tab === 'us' ? 'var(--coral)' : 'var(--ui-subtext)';
+      hideCharMenu();
+    }
+
+    // ------------------------------------------------------------------------
+    // HORIZONTAL DRAG-TO-SCROLL & PARALLAX FOR LIVING ROOM
+    // ------------------------------------------------------------------------
+    const roomScroll = document.getElementById('room-scroll');
+    let isDragging = false, startX = 0, scrollLeftStart = 0;
+
+    // Center the couch initially
+    window.addEventListener('load', () => {
+      roomScroll.scrollLeft = 245;
+    });
+
+    roomScroll.addEventListener('mousedown', (e) => {
+      if (e.target.closest('.room-interactive') || e.target.closest('#char-action-menu')) return;
+      isDragging = true;
+      startX = e.pageX - roomScroll.offsetLeft;
+      scrollLeftStart = roomScroll.scrollLeft;
+    });
+    window.addEventListener('mouseup', () => { isDragging = false; });
+    roomScroll.addEventListener('mousemove', (e) => {
+      if (!isDragging) return;
+      e.preventDefault();
+      const x = e.pageX - roomScroll.offsetLeft;
+      roomScroll.scrollLeft = scrollLeftStart - (x - startX) * 1.25;
+    });
+
+    roomScroll.addEventListener('scroll', () => {
+      const hint = document.getElementById('scroll-hint');
+      if (hint) hint.style.opacity = '0';
+      // Subtle parallax on wall layer
+      const wall = document.getElementById('parallax-wall');
+      if (wall) wall.style.transform = `translateX(${roomScroll.scrollLeft * 0.12}px)`;
+    });
+
+    // ------------------------------------------------------------------------
+    // CHARACTER & PET INTERACTIONS
+    // ------------------------------------------------------------------------
+    function openCharacterMenu(who, event) {
+      event.stopPropagation();
+      activeCharacter = who;
+      const menu = document.getElementById('char-action-menu');
+      const charEl = document.getElementById('char-' + who);
+      menu.style.left = (charEl.offsetLeft - 45) + 'px';
+      menu.style.top = (charEl.offsetTop - 42) + 'px';
+      menu.classList.remove('hidden');
+    }
+
+    function hideCharMenu() {
+      document.getElementById('char-action-menu').classList.add('hidden');
+    }
+
+    document.getElementById('room-canvas').addEventListener('click', (e) => {
+      if (!e.target.closest('#char-action-menu') && !e.target.closest('#char-you') && !e.target.closest('#char-alex')) {
+        hideCharMenu();
+      }
+    });
+
+    function triggerCharAction(action) {
+      const charEl = document.getElementById('char-' + activeCharacter);
+      const bubble = document.getElementById('bubble-' + activeCharacter);
+      hideCharMenu();
+
+      if (action === 'poke') {
+        bounceElement(charEl);
+        showSpeechBubble(bubble, activeCharacter === 'alex' ? 'Hey! Stop poking 😆' : 'Boop! 👉');
+      } else if (action === 'heart') {
+        bounceElement(charEl);
+        spawnHearts(charEl);
+        showSpeechBubble(bubble, 'Love you! 💖');
+      } else if (action === 'status') {
+        if (activeCharacter === 'alex') {
+          togglePartnerStatus();
+        } else {
+          youFree = !youFree;
+          const label = youFree ? 'You • Free' : 'You • Busy';
+          document.getElementById('badge-you').textContent = label;
+          document.getElementById('us-status-you').textContent = label;
+          showSpeechBubble(bubble, youFree ? 'Free now! ✨' : 'Focusing... 💻');
+        }
+      }
+    }
+
+    function bounceElement(el) {
+      el.classList.remove('bounce-anim');
+      void el.offsetWidth;
+      el.classList.add('bounce-anim');
+    }
+
+    function showSpeechBubble(bubbleEl, text) {
+      bubbleEl.textContent = text;
+      bubbleEl.classList.remove('hidden');
+      clearTimeout(bubbleEl._timer);
+      bubbleEl._timer = setTimeout(() => bubbleEl.classList.add('hidden'), 2600);
+    }
+
+    function spawnHearts(anchorEl) {
+      const canvas = document.getElementById('room-canvas');
+      ['💖', '💕', '✨'].forEach((emoji, i) => {
+        const span = document.createElement('span');
+        span.className = 'floating-heart text-base';
+        span.textContent = emoji;
+        span.style.left = (anchorEl.offsetLeft + 18 + i * 16) + 'px';
+        span.style.top = (anchorEl.offsetTop + 10) + 'px';
+        span.style.animationDelay = (i * 0.12) + 's';
+        canvas.appendChild(span);
+        setTimeout(() => span.remove(), 1300);
+      });
+    }
+
+    function tapPet(event) {
+      event.stopPropagation();
+      const pet = document.getElementById('plush-pet');
+      bounceElement(pet);
+      spawnHearts(pet);
+    }
+
+    // ------------------------------------------------------------------------
+    // LEFT PANEL SIMULATIONS
+    // ------------------------------------------------------------------------
+    function simulatePartnerPoke() {
+      if (mainView === 'app' && currentTab === 'room') {
+        roomScroll.scrollTo({ left: 245, behavior: 'smooth' });
+        const alex = document.getElementById('char-alex');
+        bounceElement(alex);
+        spawnHearts(alex);
+        showSpeechBubble(document.getElementById('bubble-alex'), 'Alex poked you! 👉💕');
+      } else {
+        showNotification('👉', 'CloseBy • Partner Poke', 'Alex just poked you from the living room! 💕');
+      }
+    }
+
+    function simulateLowBattery() {
+      document.querySelectorAll('.partner-bat-bar').forEach(el => {
+        el.style.width = '15%';
+        el.style.background = 'var(--coral)';
+      });
+      document.querySelectorAll('.partner-bat-pct').forEach(el => el.textContent = '15%');
+      document.querySelectorAll('.partner-bat-icon').forEach(el => el.textContent = '🪫');
+      document.querySelectorAll('.partner-bat-label').forEach(el => el.textContent = 'Low Battery');
+      showNotification('🪫', 'CloseBy • Low Battery Alert', "Alex's phone is down to 15%. Remind them to plug in!");
+    }
+
+    function togglePartnerStatus() {
+      partnerFree = !partnerFree;
+      const statusText = partnerFree ? 'Free' : 'Busy';
+      document.getElementById('ctrl-partner-status').textContent = statusText;
+      document.getElementById('badge-alex').textContent = 'Alex • ' + statusText;
+      document.getElementById('us-status-alex').textContent = 'Alex • ' + statusText;
+      showSpeechBubble(document.getElementById('bubble-alex'), partnerFree ? 'Free to hang! ☕' : 'Busy right now 💻');
+    }
+
+    function showNotification(icon, title, body) {
+      document.getElementById('notif-icon').textContent = icon;
+      document.getElementById('notif-title').textContent = title;
+      document.getElementById('notif-body').textContent = body;
+      const banner = document.getElementById('notif-banner');
+      banner.classList.add('show');
+      clearTimeout(notifTimer);
+      notifTimer = setTimeout(hideNotification, 4200);
+    }
+
+    function hideNotification() {
+      document.getElementById('notif-banner').classList.remove('show');
+    }
+
+    // ------------------------------------------------------------------------
+    // FRIDGE NOTE MODAL
+    // ------------------------------------------------------------------------
+    function openFridgeModal() {
+      document.getElementById('modal-fridge').classList.remove('hidden');
+    }
+    function closeModal(id) {
+      document.getElementById(id).classList.add('hidden');
+    }
+    function toggleEditFridge() {
+      const textEl = document.getElementById('fridge-note-text');
+      const inputEl = document.getElementById('fridge-note-input');
+      inputEl.value = textEl.textContent.trim();
+      textEl.classList.add('hidden');
+      inputEl.classList.remove('hidden');
+      document.getElementById('btn-edit-fridge').classList.add('hidden');
+      document.getElementById('btn-save-fridge').classList.remove('hidden');
+    }
+    function saveFridgeNote() {
+      const val = document.getElementById('fridge-note-input').value.trim() || 'Thinking of you! 💕';
+      document.getElementById('fridge-note-text').textContent = val;
+      document.getElementById('room-fridge-preview').textContent = val;
+      document.getElementById('fridge-timestamp').textContent = 'Updated just now';
+      document.getElementById('fridge-note-text').classList.remove('hidden');
+      document.getElementById('fridge-note-input').classList.add('hidden');
+      document.getElementById('btn-edit-fridge').classList.remove('hidden');
+      document.getElementById('btn-save-fridge').classList.add('hidden');
+    }
+
+    // ------------------------------------------------------------------------
+    // CALENDAR & MOOD JOURNAL MODAL
+    // ------------------------------------------------------------------------
+    function openCalendarModal() {
+      renderCalendarGrid();
+      showCalGrid();
+      document.getElementById('modal-calendar').classList.remove('hidden');
+    }
+    function showCalGrid() {
+      document.getElementById('cal-grid-view').classList.remove('hidden');
+      document.getElementById('cal-entry-view').classList.add('hidden');
+    }
+    function renderCalendarGrid() {
+      const grid = document.getElementById('calendar-days-grid');
+      let html = '<div></div><div></div>'; // Dec 1 starts Tue
+      for (let d = 1; d <= 31; d++) {
+        const dotColor = calendarEntries[d];
+        const isToday = d === 19;
+        html += `
+          <button onclick="openAddMoodView(${d})"
+                  class="h-9 rounded-xl flex flex-col items-center justify-center text-[11px] font-extrabold transition-transform active:scale-95"
+                  style="background: ${isToday ? 'var(--coral)' : 'var(--ui-surface-alt)'}; color: ${isToday ? '#FFFBF5' : 'var(--ui-text)'};">
+            <span>${d}</span>
+            ${dotColor ? `<span class="w-2 h-2 rounded-full mt-0.5" style="background: ${dotColor}; border: 1px solid #FFFBF5;"></span>` : '<span class="w-2 h-2 mt-0.5"></span>'}
+          </button>`;
+      }
+      grid.innerHTML = html;
+    }
+    function openAddMoodView(day) {
+      selectedCalendarDay = day;
+      document.getElementById('cal-selected-day-label').textContent = `Log Mood • Dec ${day}`;
+      document.getElementById('cal-grid-view').classList.add('hidden');
+      document.getElementById('cal-entry-view').classList.remove('hidden');
+      renderMoodAndTagPickers();
+    }
+    function renderMoodAndTagPickers() {
+      document.getElementById('mood-picker-grid').innerHTML = MOODS.map(m => `
+        <button onclick="selectMood('${m.name}')"
+                class="p-2 rounded-2xl flex flex-col items-center gap-0.5 border-2 transition-transform active:scale-95"
+                style="background: ${selectedMood === m.name ? m.color : 'var(--ui-surface-alt)'}; border-color: ${selectedMood === m.name ? 'var(--ui-text)' : 'transparent'};">
+          <span class="text-lg leading-none">${m.icon}</span>
+          <span class="text-[9px] font-extrabold">${m.name}</span>
+        </button>
+      `).join('');
+
+      document.getElementById('tag-picker-grid').innerHTML = TAGS.map(t => {
+        const active = selectedTags.has(t);
+        return `
+          <button onclick="toggleTag('${t}')"
+                  class="px-2.5 py-1 rounded-full text-[10px] font-extrabold border transition-colors"
+                  style="background: ${active ? 'var(--coral)' : 'var(--ui-surface-alt)'}; color: ${active ? '#FFFBF5' : 'var(--ui-text)'}; border-color: transparent;">
+            ${t}
+          </button>`;
+      }).join('');
+    }
+    function selectMood(name) {
+      selectedMood = name;
+      renderMoodAndTagPickers();
+    }
+    function toggleTag(tag) {
+      if (selectedTags.has(tag)) selectedTags.delete(tag);
+      else selectedTags.add(tag);
+      renderMoodAndTagPickers();
+    }
+    function saveMoodEntry() {
+      const moodObj = MOODS.find(m => m.name === selectedMood) || MOODS[1];
+      calendarEntries[selectedCalendarDay] = moodObj.color;
+      renderCalendarGrid();
+      showCalGrid();
+    }
+
+    // ------------------------------------------------------------------------
+    // POLAROID LIGHTBOX
+    // ------------------------------------------------------------------------
+    function openPolaroidModal(idx) {
+      const p = POLAROIDS[idx];
+      const img = document.getElementById('polaroid-img');
+      img.textContent = p.icon;
+      img.style.background = p.bg;
+      document.getElementById('polaroid-title').textContent = p.title;
+      document.getElementById('polaroid-caption').textContent = p.caption;
+      document.getElementById('modal-polaroid').classList.remove('hidden');
+    }
+
+    // ------------------------------------------------------------------------
+    // LOCATION REFRESH & MILESTONES
+    // ------------------------------------------------------------------------
+    function refreshLocation(btn) {
+      const icon = btn.querySelector('.refresh-icon');
+      if (icon) {
+        icon.classList.remove('spin-anim');
+        void icon.offsetWidth;
+        icon.classList.add('spin-anim');
+      }
+      setTimeout(() => {
+        document.querySelectorAll('.last-updated-text').forEach(el => el.textContent = 'Just now');
+      }, 300);
+    }
+
+    function toggleMilestoneForm() {
+      document.getElementById('milestone-form').classList.toggle('hidden');
+    }
+    function addMilestone() {
+      const title = document.getElementById('ms-title').value.trim() || 'Special Day';
+      const days = Math.max(1, parseInt(document.getElementById('ms-days').value, 10) || 14);
+      const dt = new Date(2026, 11, 19);
+      dt.setDate(dt.getDate() + days);
+      const dateStr = dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+      milestones.push({ title, days, date: dateStr, icon: '✨' });
+      document.getElementById('ms-title').value = '';
+      toggleMilestoneForm();
+      renderMilestones();
+    }
+    function renderMilestones() {
+      milestones.sort((a, b) => a.days - b.days);
+      const next = milestones[0];
+      document.getElementById('widget-ms-days').textContent = next.days;
+      document.getElementById('widget-ms-title').textContent = next.title;
+      document.getElementById('widget-ms-date').textContent = next.date;
+
+      document.getElementById('milestones-list').innerHTML = milestones.map(m => `
+        <div class="clay-card p-3.5 flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-2xl flex items-center justify-center text-lg" style="background: var(--ui-surface-alt);">${m.icon}</div>
+            <div>
+              <div class="text-xs font-extrabold">${m.title}</div>
+              <div class="text-[10px] font-bold" style="color: var(--ui-subtext);">${m.date}</div>
+            </div>
+          </div>
+          <div class="text-right">
+            <div class="font-display text-base font-bold" style="color: var(--coral);">${m.days}d</div>
+            <div class="text-[9px] font-bold" style="color: var(--ui-subtext);">left</div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // Initialize
+    switchTab('room');
+    renderMilestones();
+  </script>
+</body>
+</html>

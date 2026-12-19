@@ -1,0 +1,691 @@
+package com.closeby.app.ui.room
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import com.closeby.app.R
+import com.closeby.app.data.model.BusyActivity
+import com.closeby.app.data.model.CoupleRoomState
+import com.closeby.app.data.model.LightingMode
+import com.closeby.app.data.model.PartnerRole
+import com.closeby.app.data.model.ReactionType
+import com.closeby.app.ui.BubbleFeedback
+import com.closeby.app.ui.PokeActionState
+import com.closeby.app.ui.theme.ClayAvatarBadge
+import com.closeby.app.ui.theme.ClayFloatingNote
+import com.closeby.app.ui.theme.ClayPill
+import com.closeby.app.ui.theme.CloseByTheme
+import com.closeby.app.ui.theme.HeartbeatLine
+import com.closeby.app.util.DateUtils
+import com.closeby.app.util.GeoUtils
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
+
+@Composable
+fun RoomScreen(
+    state: CoupleRoomState,
+    boyBubble: BubbleFeedback?,
+    girlBubble: BubbleFeedback?,
+    activePoke: PokeActionState?,
+    catAwake: Boolean,
+    catBurstId: Long,
+    onOpenMilestones: () -> Unit,
+    onOpenMap: () -> Unit,
+    onOpenFridge: () -> Unit,
+    onOpenLatteArtPhoto: () -> Unit,
+    onOpenLatteArtNote: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onToggleLighting: () -> Unit,
+    onReaction: (ReactionType, PartnerRole) -> Unit,
+    onSetMyStatus: (Boolean, BusyActivity) -> Unit,
+    onTapCat: () -> Unit,
+    onComingSoon: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val colors = CloseByTheme.colors
+    val isNight = state.lightingMode == LightingMode.NIGHT
+    val scrollState = rememberScrollState()
+    var activeMenuRole by remember { mutableStateOf<PartnerRole?>(null) }
+    var showHint by remember { mutableStateOf(true) }
+
+    LaunchedEffect(Unit) {
+        delay(4500)
+        showHint = false
+    }
+    LaunchedEffect(scrollState.isScrollInProgress) {
+        if (scrollState.isScrollInProgress) {
+            showHint = false
+        }
+    }
+
+    val boyProfile = if (state.myRole == PartnerRole.BOY) state.me else state.partner
+    val girlProfile = if (state.myRole == PartnerRole.GIRL) state.me else state.partner
+
+    val sceneKey = remember(
+        boyProfile.isFree,
+        boyProfile.busyActivity,
+        girlProfile.isFree,
+        girlProfile.busyActivity,
+        activePoke
+    ) {
+        RoomSceneResolver.resolve(boyProfile, girlProfile, activePoke)
+    }
+
+    val sceneRes = remember(sceneKey, isNight) {
+        RoomSceneResolver.resolveOptionalSceneDrawable(context, sceneKey, isNight)
+            .takeIf { it != 0 }
+            ?: if (isNight) R.drawable.room_bg_night else R.drawable.room_bg_day
+    }
+
+    val hotspots = remember(sceneKey) { RoomSceneResolver.hotspotsFor(sceneKey) }
+    val daysTogether = DateUtils.daysTogether(state.relationshipStartEpochDay)
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val viewportWidth = maxWidth
+        val viewportHeight = maxHeight
+        val roomHeight: Dp = viewportHeight
+        val roomWidth: Dp = (viewportHeight * (16f / 9f)).coerceAtLeast(viewportWidth * 1.65f)
+        val density = LocalDensity.current
+
+        LaunchedEffect(roomWidth, viewportWidth) {
+            val roomPx = with(density) { roomWidth.toPx() }
+            val viewPx = with(density) { viewportWidth.toPx() }
+            val centerTarget = ((roomPx - viewPx) * 0.44f).roundToInt().coerceAtLeast(0)
+            scrollState.scrollTo(centerTarget)
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .horizontalScroll(scrollState)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { activeMenuRole = null }
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(roomWidth)
+                    .height(roomHeight)
+            ) {
+                // Unified Living Room + Barista Coffee Shop Wing 3D Diorama
+                Crossfade(
+                    targetState = sceneRes,
+                    animationSpec = tween(durationMillis = 380),
+                    label = "roomDiorama"
+                ) { resId ->
+                    Image(
+                        painter = painterResource(resId),
+                        contentDescription = "Living room and café diorama",
+                        contentScale = ContentScale.FillBounds,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+
+                // Fridge / Cabinet hitbox + 3D Clay Floating Note (left zone)
+                Box(
+                    modifier = Modifier
+                        .offset(x = roomWidth * 0.025f, y = roomHeight * 0.56f)
+                        .size(width = roomWidth * 0.155f, height = roomHeight * 0.23f)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { onOpenFridge() }
+                ) {
+                    ClayFloatingNote(
+                        text = state.fridgeNote.text,
+                        tiltDegrees = -3.2f,
+                        onClick = onOpenFridge,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .offset(x = (-6).dp, y = (-8).dp)
+                            .width(98.dp)
+                    )
+                }
+
+                // Wall Calendar (Phase 2)
+                Box(
+                    modifier = Modifier
+                        .offset(x = roomWidth * 0.205f, y = roomHeight * 0.15f)
+                        .size(width = roomWidth * 0.085f, height = roomHeight * 0.22f)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { onComingSoon("Mood Calendar arrives in Phase 2!") }
+                )
+
+                // 3 Polaroids (Phase 2)
+                Box(
+                    modifier = Modifier
+                        .offset(x = roomWidth * 0.295f, y = roomHeight * 0.16f)
+                        .size(width = roomWidth * 0.155f, height = roomHeight * 0.18f)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { onComingSoon("Replaceable Polaroids arrive in Phase 2!") }
+                )
+
+                // Cozy Window (toggles Day/Night sky!)
+                Box(
+                    modifier = Modifier
+                        .offset(x = roomWidth * 0.455f, y = roomHeight * 0.14f)
+                        .size(width = roomWidth * 0.125f, height = roomHeight * 0.25f)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { onToggleLighting() }
+                )
+
+                // Globe -> Opens Couple Map
+                Box(
+                    modifier = Modifier
+                        .offset(x = roomWidth * 0.615f, y = roomHeight * 0.08f)
+                        .size(width = roomWidth * 0.115f, height = roomHeight * 0.24f)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { onOpenMap() }
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = colors.surface.copy(alpha = 0.95f),
+                        border = BorderStroke(1.5.dp, colors.coral),
+                        shadowElevation = 4.dp,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .offset(y = (-6).dp)
+                    ) {
+                        val badgeLabel = if (state.hasBothLocations) {
+                            "${GeoUtils.formatDistance(state.distanceKm)} • Map"
+                        } else {
+                            "Couple Map"
+                        }
+                        Text(
+                            text = badgeLabel,
+                            color = colors.coral,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+
+                // Coffee Shop Wing — Window 1: Ceramic Latte Art Mug (opens LatteArtPhotoDialog!)
+                Box(
+                    modifier = Modifier
+                        .offset(x = roomWidth * 0.862f, y = roomHeight * 0.595f)
+                        .size(width = roomWidth * 0.068f, height = roomHeight * 0.135f)
+                        .zIndex(3f)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { onOpenLatteArtPhoto() }
+                )
+
+                // Coffee Shop Wing — Window 2: 3D Clay Feedback Note beside mug (opens LatteArtCommentDialog!)
+                Box(
+                    modifier = Modifier
+                        .offset(x = roomWidth * 0.924f, y = roomHeight * 0.555f)
+                        .size(width = roomWidth * 0.072f, height = roomHeight * 0.155f)
+                        .zIndex(3f)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { onOpenLatteArtNote() }
+                ) {
+                    if (state.latteArt.commentText.isNotBlank()) {
+                        ClayFloatingNote(
+                            text = state.latteArt.commentText,
+                            tiltDegrees = 2.8f,
+                            onClick = onOpenLatteArtNote,
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .offset(y = (-28).dp)
+                                .width(92.dp)
+                        )
+                    }
+                }
+
+                // Invisible tap hotspot + menu/bubble anchor for BOY
+                val targetW = roomWidth * 0.118f
+                val targetH = roomHeight * 0.255f
+                CharacterHotspot(
+                    role = PartnerRole.BOY,
+                    isSelf = state.myRole == PartnerRole.BOY,
+                    displayName = boyProfile.name,
+                    isFree = boyProfile.isFree,
+                    bubble = boyBubble,
+                    showActionMenu = activeMenuRole == PartnerRole.BOY,
+                    modifier = Modifier
+                        .offset(
+                            x = roomWidth * hotspots.boyCenterX - targetW * 0.5f,
+                            y = roomHeight * hotspots.boyCenterY - targetH * 0.5f
+                        )
+                        .size(width = targetW, height = targetH)
+                        .zIndex(if (activeMenuRole == PartnerRole.BOY) 4f else 2f),
+                    onTap = {
+                        activeMenuRole = if (activeMenuRole == PartnerRole.BOY) null else PartnerRole.BOY
+                    },
+                    onReaction = { type ->
+                        activeMenuRole = null
+                        onReaction(type, PartnerRole.BOY)
+                    },
+                    onSetStatus = { isFree ->
+                        activeMenuRole = null
+                        onSetMyStatus(isFree, if (isFree) BusyActivity.NONE else BusyActivity.LAPTOP)
+                    }
+                )
+
+                // Invisible tap hotspot + menu/bubble anchor for GIRL (Barista!)
+                CharacterHotspot(
+                    role = PartnerRole.GIRL,
+                    isSelf = state.myRole == PartnerRole.GIRL,
+                    displayName = girlProfile.name,
+                    isFree = girlProfile.isFree,
+                    bubble = girlBubble,
+                    showActionMenu = activeMenuRole == PartnerRole.GIRL,
+                    modifier = Modifier
+                        .offset(
+                            x = roomWidth * hotspots.girlCenterX - targetW * 0.5f,
+                            y = roomHeight * hotspots.girlCenterY - targetH * 0.5f
+                        )
+                        .size(width = targetW, height = targetH)
+                        .zIndex(if (activeMenuRole == PartnerRole.GIRL) 4f else 2f),
+                    onTap = {
+                        activeMenuRole = if (activeMenuRole == PartnerRole.GIRL) null else PartnerRole.GIRL
+                    },
+                    onReaction = { type ->
+                        activeMenuRole = null
+                        onReaction(type, PartnerRole.GIRL)
+                    },
+                    onSetStatus = { isFree ->
+                        activeMenuRole = null
+                        onSetMyStatus(isFree, if (isFree) BusyActivity.NONE else BusyActivity.LAPTOP)
+                    }
+                )
+
+                // Invisible tap hotspot for Orange Clay Cat (spawns hearts!)
+                val catSize = roomHeight * 0.13f
+                CatHotspot(
+                    burstId = catBurstId,
+                    onTap = onTapCat,
+                    modifier = Modifier
+                        .offset(
+                            x = roomWidth * hotspots.catCenterX - catSize * 0.5f,
+                            y = roomHeight * hotspots.catCenterY - catSize * 0.5f
+                        )
+                        .size(catSize)
+                        .zIndex(2f)
+                )
+            }
+        }
+
+        // Fixed Top Overlay Bar — strictly the 3 clean controls only (Lighting | Days | Settings)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            ClayPill(
+                onClick = onToggleLighting,
+                modifier = Modifier.size(44.dp)
+            ) {
+                Icon(
+                    imageVector = if (isNight) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                    contentDescription = "Toggle lighting mode",
+                    tint = if (isNight) colors.butter else colors.text,
+                    modifier = Modifier.size(20.dp).align(Alignment.Center)
+                )
+            }
+
+            ClayPill(
+                stitched = true,
+                onClick = onOpenMilestones
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ClayAvatarBadge(role = PartnerRole.BOY, size = 30.dp)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Text(
+                                text = daysTogether.toString(),
+                                color = colors.coral,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Black,
+                                lineHeight = 16.sp
+                            )
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text(
+                                text = "days",
+                                color = colors.text,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            HeartbeatLine(
+                                modifier = Modifier.width(34.dp).height(10.dp),
+                                color = colors.coral
+                            )
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text(
+                                text = "TOGETHER",
+                                color = colors.subtext,
+                                fontSize = 7.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 0.8.sp
+                            )
+                        }
+                    }
+                    ClayAvatarBadge(role = PartnerRole.GIRL, size = 30.dp)
+                }
+            }
+
+            Box {
+                ClayPill(
+                    onClick = onOpenSettings,
+                    modifier = Modifier.size(44.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Settings,
+                        contentDescription = "Settings & Pairing",
+                        tint = colors.text,
+                        modifier = Modifier.size(20.dp).align(Alignment.Center)
+                    )
+                }
+                if (state.isDemoMode) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .offset(x = (-2).dp, y = 2.dp)
+                            .size(10.dp)
+                            .background(colors.butter, CircleShape)
+                    )
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = showHint,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 68.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = colors.surface.copy(alpha = 0.85f),
+                shadowElevation = 2.dp
+            ) {
+                Text(
+                    text = "← Drag room left & right →",
+                    color = colors.subtext,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CharacterHotspot(
+    role: PartnerRole,
+    isSelf: Boolean,
+    displayName: String,
+    isFree: Boolean,
+    bubble: BubbleFeedback?,
+    showActionMenu: Boolean,
+    modifier: Modifier = Modifier,
+    onTap: () -> Unit,
+    onReaction: (ReactionType) -> Unit,
+    onSetStatus: (Boolean) -> Unit
+) {
+    val colors = CloseByTheme.colors
+    val heartProgress = remember { Animatable(0f) }
+
+    LaunchedEffect(bubble?.burstId) {
+        if (bubble?.isHeart == true) {
+            heartProgress.snapTo(0f)
+            heartProgress.animateTo(1f, animationSpec = tween(1050))
+        }
+    }
+
+    Box(
+        modifier = modifier.clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+            onClick = onTap
+        ),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        if (heartProgress.value in 0.01f..0.99f) {
+            val alpha = 1f - heartProgress.value
+            val dy = -56f * heartProgress.value
+            Text(
+                text = "💖",
+                fontSize = 20.sp,
+                modifier = Modifier
+                    .offset { IntOffset(-20, dy.roundToInt()) }
+                    .alpha(alpha)
+            )
+            Text(
+                text = "✨",
+                fontSize = 16.sp,
+                modifier = Modifier
+                    .offset { IntOffset(22, (dy * 0.85f).roundToInt()) }
+                    .alpha(alpha)
+            )
+        }
+
+        AnimatedVisibility(
+            visible = bubble != null && !showActionMenu,
+            enter = fadeIn() + scaleIn(spring(dampingRatio = Spring.DampingRatioMediumBouncy)),
+            exit = fadeOut() + scaleOut(),
+            modifier = Modifier.offset(y = (-26).dp)
+        ) {
+            ClayPill(borderColor = colors.coral) {
+                Text(
+                    text = bubble?.text ?: "",
+                    color = colors.text,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                )
+            }
+        }
+
+        // Self -> Free / Work (Boy) or Barista (Girl) ONLY | Partner -> Poke / Heart ONLY
+        AnimatedVisibility(
+            visible = showActionMenu,
+            enter = fadeIn() + scaleIn(spring(dampingRatio = Spring.DampingRatioMediumBouncy)),
+            exit = fadeOut() + scaleOut(),
+            modifier = Modifier.offset(y = (-30).dp)
+        ) {
+            ClayPill {
+                Row(
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    if (isSelf) {
+                        MiniChip("✨ Free", colors.sage, if (colors.isNight) Color(0xFFFFFBF5) else Color(0xFF24382E)) {
+                            onSetStatus(true)
+                        }
+                        if (role == PartnerRole.GIRL) {
+                            MiniChip("☕ Work", colors.butter, Color(0xFF4A3928)) {
+                                onSetStatus(false)
+                            }
+                        } else {
+                            MiniChip("💻 Work", colors.denim.copy(alpha = 0.35f), colors.text) {
+                                onSetStatus(false)
+                            }
+                        }
+                    } else {
+                        MiniChip("👉 Poke", colors.butter, Color(0xFF4A3928)) {
+                            onReaction(ReactionType.POKE)
+                        }
+                        MiniChip("💖 Heart", colors.blush, Color(0xFF5C2E2E)) {
+                            onReaction(ReactionType.HEART)
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!showActionMenu && bubble == null) {
+            val statusText = if (isFree) {
+                "$displayName • Free"
+            } else {
+                "$displayName • Working"
+            }
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = colors.surface.copy(alpha = 0.90f),
+                border = BorderStroke(1.2.dp, if (isFree) colors.sage else colors.coral),
+                shadowElevation = 2.dp,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .offset(y = 6.dp)
+            ) {
+                Text(
+                    text = statusText,
+                    color = colors.text,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CatHotspot(
+    burstId: Long,
+    onTap: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val heart = remember { Animatable(0f) }
+
+    LaunchedEffect(burstId) {
+        if (burstId > 0L) {
+            heart.snapTo(0f)
+            heart.animateTo(1f, tween(950))
+        }
+    }
+
+    Box(
+        modifier = modifier.clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+            onClick = onTap
+        ),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        if (heart.value in 0.01f..0.99f) {
+            Text(
+                text = "💕",
+                fontSize = 18.sp,
+                modifier = Modifier
+                    .offset { IntOffset(0, (-34f * heart.value).roundToInt()) }
+                    .alpha(1f - heart.value)
+            )
+        }
+    }
+}
+
+@Composable
+private fun MiniChip(
+    label: String,
+    bg: Color,
+    fg: Color,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = bg,
+        modifier = Modifier.clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+            onClick = onClick
+        )
+    ) {
+        Text(
+            text = label,
+            color = fg,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.ExtraBold,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+        )
+    }
+}

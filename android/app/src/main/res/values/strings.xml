@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CloseBy</string>
+    <string name="widget_distance_label">CloseBy • Distance &amp; Battery</string>
+    <string name="widget_distance_desc">Shows live distance and partner battery level with tap-to-refresh.</string>
+    <string name="widget_anniversary_label">CloseBy • Anniversary Countdown</string>
+    <string name="widget_anniversary_desc">Counts down days until your next milestone together.</string>
+</resources>

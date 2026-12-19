@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Warm cream clay tile background -->
+    <path
+        android:fillColor="#D97A64"
+        android:pathData="M24,0 L84,0 Q108,0 108,24 L108,84 Q108,108 84,108 L24,108 Q0,108 0,84 L0,24 Q0,0 24,0 Z" />
+    <!-- Soft inner bevel -->
+    <path
+        android:fillColor="#E38973"
+        android:pathData="M26,6 L82,6 Q102,6 102,26 L102,78 Q102,98 82,98 L26,98 Q6,98 6,78 L6,26 Q6,6 26,6 Z" />
+    <!-- Cozy felt house roof -->
+    <path
+        android:fillColor="#FFFBF5"
+        android:pathData="M54,24 L82,48 Q85,51 81,53 L27,53 Q23,51 26,48 Z" />
+    <!-- House body -->
+    <path
+        android:fillColor="#FFFBF5"
+        android:pathData="M32,50 L76,50 L76,78 Q76,84 70,84 L38,84 Q32,84 32,78 Z" />
+    <!-- Heart inside house -->
+    <path
+        android:fillColor="#D97A64"
+        android:pathData="M54,75 C46,69 42,64 42,59 C42,55 45,52 49,52 C51.5,52 53,53.5 54,55 C55,53.5 56.5,52 59,52 C63,52 66,55 66,59 C66,64 62,69 54,75 Z" />
+</vector>

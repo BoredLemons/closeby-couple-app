@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="clay_bg">#F6EFE6</color>
+    <color name="clay_surface">#FFFBF5</color>
+    <color name="clay_surface_alt">#EFE5D8</color>
+    <color name="clay_border">#DFD0BE</color>
+    <color name="clay_coral">#D97A64</color>
+    <color name="clay_coral_deep">#BE624D</color>
+    <color name="clay_butter">#F2D28B</color>
+    <color name="clay_sage">#9CB3A6</color>
+    <color name="clay_sage_deep">#728C7E</color>
+    <color name="clay_denim">#7E9BB2</color>
+    <color name="clay_blush">#EAB5B5</color>
+    <color name="clay_text">#46372E</color>
+    <color name="clay_subtext">#857266</color>
+</resources>

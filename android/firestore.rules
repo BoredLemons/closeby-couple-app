@@ -1,0 +1,427 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model (CloseBy — Private 2-User Couples App)
+// ===============================================================
+//
+// Authentication: Firebase Auth (`request.auth != null`, Google or Anonymous).
+// Authorization: Ownership (`request.auth.uid`) and membership in
+//   `couples/{coupleId}.memberUids` (max 2 UIDs). No custom roles or
+//   blanket-authenticated reads are used for private couple data.
+//
+// Collection: users
+// Document ID: {uid} — Firebase Auth UID of the user (owner-only read/write)
+// Fields:
+//   - coupleId: string (required, 1..64 chars) — paired couple document ID
+//   - activePairingCode: string (required, '' | 6 ASCII digits `^[0-9]{6}$`)
+//   - role: string (required, 'BOY' | 'GIRL')
+//   - updatedAtMillis: int (required, >= 0) — epoch millis of last update
+//
+// Collection: pairings
+// Document ID: {code} — exactly 6 ASCII digits (`^[0-9]{6}$`)
+// Fields:
+//   - coupleId: string (required, 1..64 chars) — target couple document ID
+//   - hostUid: string (required, 1..128 chars, immutable) — creator's Auth UID
+//   - createdAtMillis: int (required, >= 0, immutable) — epoch millis at creation
+//
+// Collection: couples
+// Document ID: {coupleId} (1..64 chars)
+// Fields:
+//   - memberUids: list<string> (required, 1..2 distinct UIDs, 1..128 chars each)
+//       immutable for existing members; 2nd signed-in user may append self once
+//   - relationshipStartEpochDay: int (required) — epoch day of relationship start
+//   - createdAtMillis: int (required, >= 0, immutable) — epoch millis at creation
+//   - fridgeNote: map (required) — keys strictly:
+//       - text: string (required, <= 500 chars)
+//       - authorName: string (required, <= 60 chars)
+//       - authorRole: string (required, 'BOY' | 'GIRL')
+//       - updatedAtMillis: int (required, >= 0)
+//   - lightingMode: string (optional, 'DAY' | 'NIGHT') — synced day/night lighting mode
+//
+// Subcollection: couples/{coupleId}/members
+// Document ID: {uid} — Firebase Auth UID of the member
+// Fields (client uses SetOptions.merge() for partial updates):
+//   - role: string (optional on merge-create, 'BOY' | 'GIRL')
+//   - name: string (optional on merge-create, 1..60 chars)
+//   - isFree: bool (optional on merge-create)
+//   - busyActivity: string (optional, 'NONE' | 'READING' | 'LAPTOP')
+//   - statusText: string (optional, <= 120 chars)
+//   - latitude: number (optional on create/update, -90..90)
+//   - longitude: number (optional on create/update, -180..180)
+//   - batteryLevel: int (optional on merge-create, 0..100)
+//   - isCharging: bool (optional on merge-create)
+//   - lastUpdatedMillis: int (optional on merge-create, >= 0)
+//
+// Subcollection: couples/{coupleId}/milestones
+// Document ID: {milestoneId}
+// Fields:
+//   - title: string (required, 1..100 chars)
+//   - targetEpochDay: int (required)
+//   - icon: string (required, <= 16 chars)
+//
+// Subcollection: couples/{coupleId}/events
+// Document ID: {eventId} (append-only; update and delete disabled)
+// Fields:
+//   - type: string (required, 'POKE' | 'HEART')
+//   - fromUid: string (required, == request.auth.uid, 1..128 chars)
+//   - fromName: string (required, 1..60 chars)
+//   - fromRole: string (required, 'BOY' | 'GIRL')
+//   - toRole: string (required, 'BOY' | 'GIRL')
+//   - message: string (required, <= 200 chars)
+//   - createdAtMillis: int (required, >= 0)
+//
+// Subcollection: couples/{coupleId}/latteArt
+// Document ID: 'latest' (single overwriteable document; delete disabled)
+// Fields:
+//   - imageBase64: string (required, <= 400000 chars; empty allowed before upload)
+//   - caption: string (required, <= 160 chars)
+//   - authorName: string (required, <= 60 chars)
+//   - authorRole: string (required, 'BOY' | 'GIRL')
+//   - updatedAtMillis: int (required, >= 0)
+//   - commentText: string (required, <= 300 chars)
+//   - commentAuthorName: string (required, <= 60 chars)
+//   - commentAuthorRole: string (required, 'BOY' | 'GIRL')
+//   - commentUpdatedAtMillis: int (required, >= 0)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the request is from an authenticated Firebase user
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user's UID matches the path userId
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Check if the authenticated user belongs to the specified couple document
+    function isMember(coupleId) {
+      let couplePath = /databases/$(database)/documents/couples/$(coupleId);
+      return isAuthenticated() &&
+        exists(couplePath) &&
+        get(couplePath).data.memberUids is list &&
+        request.auth.uid in get(couplePath).data.memberUids;
+    }
+
+    // Validate a Firebase Auth UID string
+    function isValidUid(uid) {
+      return uid is string && uid.size() >= 1 && uid.size() <= 128;
+    }
+
+    // Validate 6-digit pairing code document ID
+    function isValidPairingCode(code) {
+      return code is string && code.matches('^[0-9]{6}$');
+    }
+
+    // Validate PartnerRole enum
+    function isValidRole(role) {
+      return role is string && role in ['BOY', 'GIRL'];
+    }
+
+    // Validate BusyActivity enum
+    function isValidBusyActivity(activity) {
+      return activity is string && activity in ['NONE', 'READING', 'LAPTOP'];
+    }
+
+    // Validate ReactionType enum
+    function isValidReactionType(reactionType) {
+      return reactionType is string && reactionType in ['POKE', 'HEART'];
+    }
+
+    // Validate LightingMode enum
+    function isValidLightingMode(mode) {
+      return mode is string && mode in ['DAY', 'NIGHT'];
+    }
+
+    // Validate non-negative epoch millisecond integer
+    function isValidEpochMillis(value) {
+      return value is int && value >= 0;
+    }
+
+    // Validate that a map has exact required and allowed keys
+    function hasExactKeys(data, keys) {
+      return data is map &&
+        data.keys().hasAll(keys) &&
+        data.keys().hasOnly(keys);
+    }
+
+    // Validate memberUids list contains 1 or 2 distinct valid UID strings
+    function isValidMemberUids(uids) {
+      return uids is list &&
+        (
+          (uids.size() == 1 && isValidUid(uids[0])) ||
+          (uids.size() == 2 && isValidUid(uids[0]) && isValidUid(uids[1]) && uids[0] != uids[1])
+        );
+    }
+
+    // ===============================================================
+    // Domain Validators (used in both create and update rules)
+    // ===============================================================
+
+    function isValidUser(data) {
+      return hasExactKeys(data, [
+          'coupleId',
+          'activePairingCode',
+          'role',
+          'updatedAtMillis'
+        ]) &&
+        data.coupleId is string && data.coupleId.size() >= 1 && data.coupleId.size() <= 64 &&
+        data.activePairingCode is string &&
+          (data.activePairingCode == '' || isValidPairingCode(data.activePairingCode)) &&
+        isValidRole(data.role) &&
+        isValidEpochMillis(data.updatedAtMillis);
+    }
+
+    function isValidPairing(data) {
+      return hasExactKeys(data, ['coupleId', 'hostUid', 'createdAtMillis']) &&
+        data.coupleId is string && data.coupleId.size() >= 1 && data.coupleId.size() <= 64 &&
+        isValidUid(data.hostUid) &&
+        isValidEpochMillis(data.createdAtMillis);
+    }
+
+    function isValidFridgeNote(note) {
+      return hasExactKeys(note, ['text', 'authorName', 'authorRole', 'updatedAtMillis']) &&
+        note.text is string && note.text.size() <= 500 &&
+        note.authorName is string && note.authorName.size() <= 60 &&
+        isValidRole(note.authorRole) &&
+        isValidEpochMillis(note.updatedAtMillis);
+    }
+
+    function isValidCouple(data) {
+      return data is map &&
+        data.keys().hasAll([
+          'memberUids',
+          'relationshipStartEpochDay',
+          'createdAtMillis',
+          'fridgeNote'
+        ]) &&
+        data.keys().hasOnly([
+          'memberUids',
+          'relationshipStartEpochDay',
+          'createdAtMillis',
+          'fridgeNote',
+          'lightingMode'
+        ]) &&
+        isValidMemberUids(data.memberUids) &&
+        data.relationshipStartEpochDay is int &&
+        isValidEpochMillis(data.createdAtMillis) &&
+        isValidFridgeNote(data.fridgeNote) &&
+        (!('lightingMode' in data) || isValidLightingMode(data.lightingMode));
+    }
+
+    // Supports partial writes from SetOptions.merge() while rejecting
+    // unknown keys, empty payloads, bad types, or out-of-range values.
+    function isValidMember(data) {
+      return data is map &&
+        data.keys().size() > 0 &&
+        data.keys().hasOnly([
+          'role',
+          'name',
+          'isFree',
+          'busyActivity',
+          'statusText',
+          'latitude',
+          'longitude',
+          'batteryLevel',
+          'isCharging',
+          'lastUpdatedMillis'
+        ]) &&
+        (!('role' in data) || isValidRole(data.role)) &&
+        (!('name' in data) || (data.name is string && data.name.size() >= 1 && data.name.size() <= 60)) &&
+        (!('isFree' in data) || data.isFree is bool) &&
+        (!('busyActivity' in data) || isValidBusyActivity(data.busyActivity)) &&
+        (!('statusText' in data) || (data.statusText is string && data.statusText.size() <= 120)) &&
+        (!('latitude' in data) || (data.latitude is number && data.latitude >= -90 && data.latitude <= 90)) &&
+        (!('longitude' in data) || (data.longitude is number && data.longitude >= -180 && data.longitude <= 180)) &&
+        (!('batteryLevel' in data) || (data.batteryLevel is int && data.batteryLevel >= 0 && data.batteryLevel <= 100)) &&
+        (!('isCharging' in data) || data.isCharging is bool) &&
+        (!('lastUpdatedMillis' in data) || isValidEpochMillis(data.lastUpdatedMillis));
+    }
+
+    function isValidMilestone(data) {
+      return hasExactKeys(data, ['title', 'targetEpochDay', 'icon']) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+        data.targetEpochDay is int &&
+        data.icon is string && data.icon.size() <= 16;
+    }
+
+    function isValidEvent(data) {
+      return hasExactKeys(data, [
+          'type',
+          'fromUid',
+          'fromName',
+          'fromRole',
+          'toRole',
+          'message',
+          'createdAtMillis'
+        ]) &&
+        isValidReactionType(data.type) &&
+        isValidUid(data.fromUid) &&
+        data.fromName is string && data.fromName.size() >= 1 && data.fromName.size() <= 60 &&
+        isValidRole(data.fromRole) &&
+        isValidRole(data.toRole) &&
+        data.message is string && data.message.size() <= 200 &&
+        isValidEpochMillis(data.createdAtMillis);
+    }
+
+    function isValidLatteArt(data) {
+      return hasExactKeys(data, [
+          'imageBase64',
+          'caption',
+          'authorName',
+          'authorRole',
+          'updatedAtMillis',
+          'commentText',
+          'commentAuthorName',
+          'commentAuthorRole',
+          'commentUpdatedAtMillis'
+        ]) &&
+        data.imageBase64 is string && data.imageBase64.size() <= 400000 &&
+        data.caption is string && data.caption.size() <= 160 &&
+        data.authorName is string && data.authorName.size() <= 60 &&
+        isValidRole(data.authorRole) &&
+        isValidEpochMillis(data.updatedAtMillis) &&
+        data.commentText is string && data.commentText.size() <= 300 &&
+        data.commentAuthorName is string && data.commentAuthorName.size() <= 60 &&
+        isValidRole(data.commentAuthorRole) &&
+        isValidEpochMillis(data.commentUpdatedAtMillis);
+    }
+
+    // Existing member editing fridgeNote, relationshipStartEpochDay, and/or lightingMode only
+    function isMemberCoupleUpdate() {
+      return request.auth.uid in resource.data.memberUids &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['fridgeNote', 'relationshipStartEpochDay', 'lightingMode']);
+    }
+
+    // 2nd signed-in user joining a 1-member couple via pairing code (append-only)
+    function isSecondMemberJoin() {
+      return resource.data.memberUids is list &&
+        resource.data.memberUids.size() == 1 &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberUids']) &&
+        request.resource.data.memberUids is list &&
+        request.resource.data.memberUids.size() == 2 &&
+        request.resource.data.memberUids.hasAll(resource.data.memberUids) &&
+        request.auth.uid in request.resource.data.memberUids;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // 0. User-to-couple mapping (owner-only; auto-reconnect across installs/devices)
+    match /users/{uid} {
+      allow read: if isAuthenticated() && isOwner(uid);
+
+      allow create, update: if isAuthenticated() &&
+        isOwner(uid) &&
+        isValidUser(request.resource.data);
+
+      allow delete: if false;
+    }
+
+    // 1. Pairing codes (lookup by exact 6-digit code only; no listing)
+    match /pairings/{code} {
+      allow get: if isAuthenticated() && isValidPairingCode(code);
+      allow list: if false;
+
+      allow create: if isAuthenticated() &&
+        isValidPairingCode(code) &&
+        isValidPairing(request.resource.data) &&
+        request.resource.data.hostUid == request.auth.uid &&
+        isMember(request.resource.data.coupleId);
+
+      allow update: if isAuthenticated() &&
+        isValidPairingCode(code) &&
+        resource.data.hostUid == request.auth.uid &&
+        request.resource.data.hostUid == resource.data.hostUid &&
+        request.resource.data.createdAtMillis == resource.data.createdAtMillis &&
+        isValidPairing(request.resource.data) &&
+        isMember(request.resource.data.coupleId);
+
+      allow delete: if isAuthenticated() &&
+        isValidPairingCode(code) &&
+        resource.data.hostUid == request.auth.uid;
+    }
+
+    // 2. Couple room document (private to the 1..2 member UIDs)
+    match /couples/{coupleId} {
+      allow read: if isAuthenticated() &&
+        resource != null &&
+        resource.data.memberUids is list &&
+        request.auth.uid in resource.data.memberUids;
+
+      allow create: if isAuthenticated() &&
+        coupleId.size() >= 1 && coupleId.size() <= 64 &&
+        isValidCouple(request.resource.data) &&
+        request.resource.data.memberUids == [request.auth.uid];
+
+      allow update: if isAuthenticated() &&
+        isValidCouple(request.resource.data) &&
+        (isMemberCoupleUpdate() || isSecondMemberJoin());
+
+      allow delete: if false;
+
+      // 3. Member profiles & live telemetry (location/battery readable only by couple members)
+      match /members/{uid} {
+        allow read: if isMember(coupleId);
+
+        allow create: if isMember(coupleId) &&
+          isOwner(uid) &&
+          isValidMember(request.resource.data);
+
+        allow update: if isMember(coupleId) &&
+          isOwner(uid) &&
+          isValidMember(request.resource.data) &&
+          request.resource.data.keys().hasAll(resource.data.keys());
+
+        allow delete: if false;
+      }
+
+      // 4. Shared milestones
+      match /milestones/{milestoneId} {
+        allow read: if isMember(coupleId);
+
+        allow create, update: if isMember(coupleId) &&
+          isValidMilestone(request.resource.data);
+
+        allow delete: if isMember(coupleId);
+      }
+
+      // 5. Shared reaction events (append-only; ordered by createdAtMillis DESC limit 1)
+      match /events/{eventId} {
+        allow read: if isMember(coupleId);
+
+        allow create: if isMember(coupleId) &&
+          isValidEvent(request.resource.data) &&
+          request.resource.data.fromUid == request.auth.uid;
+
+        allow update, delete: if false;
+      }
+
+      // 6. Shared latest latte art post (single 'latest' doc; delete disabled)
+      match /latteArt/{docId} {
+        allow read: if isMember(coupleId);
+
+        allow create, update: if docId == 'latest' &&
+          isMember(coupleId) &&
+          isValidLatteArt(request.resource.data);
+
+        allow delete: if false;
+      }
+    }
+
+    // 7. Default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
