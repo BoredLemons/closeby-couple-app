@@ -1,11 +1,12 @@
 ﻿param(
     [string]$ApkUrl = "",
-    [string]$Notes = "Unified barista café wing, 3D clay floating notes, separate latte art & note windows, and live auto-updates!",
+    [string]$Notes = "Unified barista café wing, 3D clay floating notes, separate latte art & note windows, caption-only save, synced Day/Night mode, Work wording, and live OTA auto-updates!",
     [switch]$SkipBuild
 )
 
 $ErrorActionPreference = "Stop"
 $androidDir = Split-Path -Parent $PSScriptRoot
+$repoRoot = Split-Path -Parent $androidDir
 $gradleFile = Join-Path $androidDir "app\build.gradle.kts"
 $apkSource = Join-Path $androidDir "app\build\outputs\apk\debug\app-debug.apk"
 $hostingDir = Join-Path $androidDir "hosting_public\updates"
@@ -28,10 +29,33 @@ try {
         Write-Host "APK ready at: $apkSource" -ForegroundColor Green
     }
 
+    # Auto-publish APK to GitHub Releases when -ApkUrl is omitted
+    if (-not $ApkUrl) {
+        $tag = "v$versionName"
+        Write-Host "Uploading APK to GitHub Release $tag..." -ForegroundColor Cyan
+        Push-Location $repoRoot
+        try {
+            $repoSlug = (gh repo view --json nameWithOwner --jq ".nameWithOwner").Trim()
+            if (-not $repoSlug) { throw "Could not determine GitHub repository slug via gh." }
+
+            $existing = gh release view $tag --json tagName 2>$null
+            if ($LASTEXITCODE -eq 0 -and $existing) {
+                gh release upload $tag $apkSource --clobber
+                if ($LASTEXITCODE -ne 0) { throw "gh release upload failed." }
+            } else {
+                gh release create $tag $apkSource --title "CloseBy $tag" --notes $Notes
+                if ($LASTEXITCODE -ne 0) { throw "gh release create failed." }
+            }
+            $ApkUrl = "https://github.com/$repoSlug/releases/download/$tag/app-debug.apk"
+            Write-Host "GitHub Release APK URL: $ApkUrl" -ForegroundColor Green
+        } finally {
+            Pop-Location
+        }
+    }
+
     New-Item -ItemType Directory -Force -Path $hostingDir | Out-Null
 
-    # Safety: Firebase Spark blocks executable (.apk) files on Hosting.
-    # Upload app-debug.apk to GitHub Releases and pass its direct HTTPS URL via -ApkUrl.
+    # Safety: Firebase Spark blocks executable (.apk) files on Hosting — only version.json goes here.
     $staleApk = Join-Path $hostingDir "closeby-latest.apk"
     if (Test-Path $staleApk) { Remove-Item $staleApk -Force }
 
@@ -48,10 +72,7 @@ try {
     npx -y firebase-tools@latest deploy --only hosting --project boredlemon-couple-app --non-interactive
     if ($LASTEXITCODE -ne 0) { throw "Firebase Hosting deploy failed." }
 
-    Write-Host "DONE! Manifest live at https://boredlemon-couple-app.web.app/updates/version.json" -ForegroundColor Green
-    if (-not $ApkUrl) {
-        Write-Host "Next: upload app-debug.apk to a GitHub Release, then re-run with -SkipBuild -ApkUrl <direct-https-apk-url>" -ForegroundColor Yellow
-    }
+    Write-Host "DONE! Live at https://boredlemon-couple-app.web.app/updates/version.json" -ForegroundColor Green
 } finally {
     Pop-Location
 }
