@@ -5,6 +5,7 @@ plugins {
 }
 
 val hasGoogleServicesJson = file("google-services.json").exists()
+val enableDemoMode = (project.findProperty("enableDemoMode")?.toString()?.toBoolean()) ?: true
 if (hasGoogleServicesJson) {
     apply(plugin = "com.google.gms.google-services")
 }
@@ -17,11 +18,12 @@ android {
         applicationId = "boredlemon.couple_app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "2.0.0"
+        versionCode = 6
+        versionName = "2.0.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("Boolean", "HAS_FIREBASE_CONFIG", hasGoogleServicesJson.toString())
+        buildConfigField("Boolean", "ENABLE_DEMO_MODE", enableDemoMode.toString())
         buildConfigField(
             "String",
             "UPDATE_MANIFEST_URL",
@@ -36,6 +38,7 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
+            buildConfigField("Boolean", "ENABLE_DEMO_MODE", "false")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

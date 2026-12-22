@@ -2,6 +2,7 @@ package com.closeby.app.ui.room
 
 import android.net.Uri
 import android.util.Base64
+import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -21,8 +22,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,6 +35,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -38,6 +43,8 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,15 +52,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import com.closeby.app.data.model.CoupleRoomState
 import com.closeby.app.data.model.MoodEntry
 import com.closeby.app.data.model.MoodType
@@ -61,6 +73,7 @@ import com.closeby.app.ui.theme.ClayAvatarBadge
 import com.closeby.app.ui.theme.ClayCard
 import com.closeby.app.ui.theme.ClayPrimaryButton
 import com.closeby.app.ui.theme.CloseByTheme
+import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -133,20 +146,54 @@ fun MoodCalendarDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
     ) {
-        ClayCard(
-            stitched = true,
+        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+        SideEffect {
+            @Suppress("DEPRECATION")
+            dialogWindow?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
+
+        val scrollState = rememberScrollState()
+
+        LaunchedEffect(selectedDate) {
+            if (selectedDate != null) {
+                delay(150)
+                scrollState.animateScrollTo(scrollState.maxValue)
+            }
+        }
+
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 22.dp)
+                .fillMaxSize()
+                .systemBarsPadding()
+                .imePadding()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss
+                ),
+            contentAlignment = Alignment.Center
         ) {
-            Column(
+            ClayCard(
+                stitched = true,
                 modifier = Modifier
-                    .verticalScroll(rememberScrollState())
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {}
             ) {
+                Column(
+                    modifier = Modifier
+                        .verticalScroll(scrollState)
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -347,6 +394,25 @@ fun MoodCalendarDialog(
                     var photoListDraft by remember(selectedKey, myEntry?.updatedAtMillis) {
                         mutableStateOf(myEntry?.allImages ?: emptyList())
                     }
+                    var showNoteEditor by remember(selectedKey) { mutableStateOf(false) }
+
+                    if (showNoteEditor) {
+                        MoodNoteEditorDialog(
+                            dateLabel = activeDate.format(dateFormatter),
+                            initialText = reasonDraft,
+                            onCancel = { showNoteEditor = false },
+                            onSave = { savedText ->
+                                reasonDraft = savedText
+                                showNoteEditor = false
+                                onSaveMood(
+                                    selectedKey,
+                                    moodDraft,
+                                    savedText,
+                                    photoListDraft
+                                )
+                            }
+                        )
+                    }
 
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
@@ -372,13 +438,42 @@ fun MoodCalendarDialog(
                             )
                         }
 
+                        // Partner's separate read-only note section (always shown when a day is selected)
                         if (partnerEntry != null) {
                             MoodSummaryCard(
                                 entry = partnerEntry,
                                 onTapPhoto = { enlargedPhoto = it }
                             )
+                        } else {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(colors.surface.copy(alpha = 0.7f))
+                                    .border(BorderStroke(1.2.dp, colors.border), RoundedCornerShape(16.dp))
+                                    .padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                ClayAvatarBadge(role = state.myRole.opposite, size = 28.dp)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "${state.partner.name}'s Note • View only",
+                                        color = colors.text,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                    Text(
+                                        text = "Hasn't logged a mood or note for this day yet.",
+                                        color = colors.subtext,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
                         }
 
+                        // Your own separate editable mood & note section
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -387,12 +482,26 @@ fun MoodCalendarDialog(
                                 .padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(
-                                text = if (myEntry != null) "Update Your Mood" else "Log Your Mood",
-                                color = colors.text,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                ClayAvatarBadge(role = state.myRole, size = 28.dp)
+                                Column {
+                                    Text(
+                                        text = "${state.me.name}'s Mood & Note",
+                                        color = colors.text,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                    Text(
+                                        text = "Only you can edit",
+                                        color = colors.subtext,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -411,23 +520,52 @@ fun MoodCalendarDialog(
                                 }
                             }
 
-                            OutlinedTextField(
-                                value = reasonDraft,
-                                onValueChange = { reasonDraft = it.take(240) },
-                                label = { Text("Why? (optional)") },
-                                placeholder = { Text("e.g., Missed you today ☕") },
-                                minLines = 2,
-                                shape = RoundedCornerShape(14.dp),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedTextColor = colors.text,
-                                    unfocusedTextColor = colors.text,
-                                    focusedLabelColor = colors.coral,
-                                    unfocusedLabelColor = colors.subtext,
-                                    focusedBorderColor = colors.coral,
-                                    unfocusedBorderColor = colors.border
-                                ),
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(colors.surface)
+                                    .border(BorderStroke(1.2.dp, colors.border), RoundedCornerShape(14.dp))
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null
+                                    ) { showNoteEditor = true }
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Your note (tap to write)",
+                                        color = colors.subtext,
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                    if (reasonDraft.isNotBlank()) {
+                                        Text(
+                                            text = reasonDraft,
+                                            color = colors.text,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 3,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    } else {
+                                        Text(
+                                            text = "e.g., Missed you today ☕",
+                                            color = colors.subtext.copy(alpha = 0.7f),
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                                Icon(
+                                    imageVector = Icons.Rounded.Edit,
+                                    contentDescription = "Edit note",
+                                    tint = colors.coral,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
 
                             // Compact thumbnails row (tap to enlarge, tap × to remove)
                             if (photoListDraft.isNotEmpty()) {
@@ -518,6 +656,129 @@ fun MoodCalendarDialog(
                                 )
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+    }
+}
+
+@Composable
+private fun MoodNoteEditorDialog(
+    dateLabel: String,
+    initialText: String,
+    onCancel: () -> Unit,
+    onSave: (String) -> Unit
+) {
+    val colors = CloseByTheme.colors
+    var draft by remember(initialText) { mutableStateOf(initialText) }
+    val focusRequester = remember { FocusRequester() }
+
+    Dialog(
+        onDismissRequest = onCancel,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+        SideEffect {
+            @Suppress("DEPRECATION")
+            dialogWindow?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
+
+        LaunchedEffect(Unit) {
+            delay(80)
+            runCatching { focusRequester.requestFocus() }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .imePadding()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onCancel
+                ),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            ClayCard(
+                stitched = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 28.dp, start = 16.dp, end = 16.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {}
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Your Note • $dateLabel",
+                            color = colors.text,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Black
+                        )
+                        IconButton(onClick = onCancel, modifier = Modifier.size(28.dp)) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Close", tint = colors.text)
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = draft,
+                        onValueChange = { draft = it.take(240) },
+                        placeholder = { Text("e.g., Missed you today ☕") },
+                        minLines = 3,
+                        maxLines = 5,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = colors.text,
+                            unfocusedTextColor = colors.text,
+                            focusedBorderColor = colors.coral,
+                            unfocusedBorderColor = colors.border
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(focusRequester)
+                    )
+
+                    Text(
+                        text = "${draft.length}/240",
+                        color = colors.subtext,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ClayPrimaryButton(
+                            text = "Cancel",
+                            onClick = onCancel,
+                            containerColor = colors.surfaceAlt,
+                            borderColor = colors.border,
+                            contentColor = colors.text,
+                            modifier = Modifier.weight(1f)
+                        )
+                        ClayPrimaryButton(
+                            text = "Save",
+                            onClick = { onSave(draft) },
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
             }
@@ -658,6 +919,12 @@ private fun MoodSummaryCard(
                     color = colors.text,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    text = "View only",
+                    color = colors.subtext,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold
                 )
                 if (entry.reason.isNotBlank()) {
                     Text(

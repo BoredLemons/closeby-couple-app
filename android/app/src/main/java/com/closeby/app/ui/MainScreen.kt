@@ -824,7 +824,7 @@ private fun SettingsPairingDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                if (state.hasFirebaseConfig) {
+                if (state.hasFirebaseConfig && BuildConfig.ENABLE_DEMO_MODE) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),

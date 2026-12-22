@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Base64
 import com.closeby.app.BuildConfig
+import com.closeby.app.R
 import com.closeby.app.data.auth.GoogleAuthHelper
 import com.closeby.app.data.local.CloseByPreferences
 import com.closeby.app.data.local.DemoSnapshot
@@ -49,6 +50,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
+import java.time.LocalDate
 import java.util.UUID
 
 sealed class PairingResult {
@@ -89,7 +91,7 @@ class CloseByRepository(private val context: Context) {
         RoomConnectionKey(
             coupleId = settings.coupleId,
             activePairingCode = settings.activePairingCode,
-            demoModeForced = settings.demoModeForced,
+            demoModeForced = if (BuildConfig.ENABLE_DEMO_MODE) settings.demoModeForced else false,
             myRole = settings.myRole,
             myName = settings.myName,
             relationshipStartEpochDay = settings.relationshipStartEpochDay,
@@ -116,6 +118,28 @@ class CloseByRepository(private val context: Context) {
         ) { demo, lightingMode, event, refreshing, err ->
             buildDemoState(key, lightingMode, demo, event, refreshing, err)
         }
+    }
+
+    private val demoPartnerSamplePhotoB64: String by lazy {
+        runCatching {
+            val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
+            val raw = BitmapFactory.decodeResource(context.resources, R.drawable.scene_bonding_couch_day, opts)
+                ?: return@runCatching ""
+            val targetW = 320
+            val targetH = 240
+            val cropW = minOf(raw.width, (raw.height * 4) / 3)
+            val cropH = (cropW * 3) / 4
+            val startX = ((raw.width - cropW) / 2).coerceAtLeast(0)
+            val startY = ((raw.height - cropH) / 2).coerceAtLeast(0)
+            val cropped = Bitmap.createBitmap(raw, startX, startY, cropW, cropH)
+            val scaled = Bitmap.createScaledBitmap(cropped, targetW, targetH, true)
+            val out = ByteArrayOutputStream()
+            scaled.compress(Bitmap.CompressFormat.JPEG, 76, out)
+            if (scaled !== cropped) scaled.recycle()
+            if (cropped !== raw) cropped.recycle()
+            raw.recycle()
+            Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+        }.getOrDefault("")
     }
 
     private fun buildDemoState(
@@ -154,6 +178,22 @@ class CloseByRepository(private val context: Context) {
             lastUpdatedMillis = demo.partnerUpdatedAt
         )
         val distanceKm = GeoUtils.haversineKm(me.latitude, me.longitude, partner.latitude, partner.longitude)
+        val todayKey = LocalDate.now().toString()
+        val demoMoods = if (demo.moods.none { it.dateKey == todayKey && it.authorRole == partner.role }) {
+            demo.moods + MoodEntry(
+                dateKey = todayKey,
+                uid = "demo_partner",
+                authorName = partner.name,
+                authorRole = partner.role,
+                mood = MoodType.LOVED,
+                reason = "Made a warm oat latte and kept thinking about our next coffee date! ☕💛",
+                updatedAtMillis = 1L,
+                imageBase64 = demoPartnerSamplePhotoB64,
+                imagesBase64 = if (demoPartnerSamplePhotoB64.isNotBlank()) listOf(demoPartnerSamplePhotoB64) else emptyList()
+            )
+        } else {
+            demo.moods
+        }
         return CoupleRoomState(
             isDemoMode = true,
             hasFirebaseConfig = hasFirebaseConfig,
@@ -170,7 +210,7 @@ class CloseByRepository(private val context: Context) {
             partner = partner,
             fridgeNote = demo.fridgeNote,
             latteArt = demo.latteArt,
-            moods = demo.moods,
+            moods = demoMoods,
             roomPhotos = demo.roomPhotos,
             milestones = DateUtils.sortMilestones(demo.milestones),
             latestEvent = event,
@@ -505,6 +545,7 @@ class CloseByRepository(private val context: Context) {
     }
 
     suspend fun setDemoModeForced(forced: Boolean) {
+        if (!BuildConfig.ENABLE_DEMO_MODE && forced) return
         prefs.setDemoModeForced(forced)
         syncWidgetSnapshot()
     }
@@ -1149,7 +1190,8 @@ class CloseByRepository(private val context: Context) {
     }
 
     private fun isLiveFirebase(settings: PersistedSettings): Boolean {
-        return hasFirebaseConfig && !settings.demoModeForced && settings.coupleId.isNotBlank()
+        val demoForced = BuildConfig.ENABLE_DEMO_MODE && settings.demoModeForced
+        return hasFirebaseConfig && !demoForced && settings.coupleId.isNotBlank()
     }
 
     private suspend fun ensureSignedInUid(): String? {

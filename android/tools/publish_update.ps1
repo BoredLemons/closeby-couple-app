@@ -22,9 +22,9 @@ if (-not $versionCode -or -not $versionName) {
 Push-Location $androidDir
 try {
     if (-not $SkipBuild) {
-        Write-Host "Building CloseBy v$versionName ($versionCode)..." -ForegroundColor Cyan
+        Write-Host "Building CloseBy v$versionName ($versionCode) [prod: Demo Mode disabled]..." -ForegroundColor Cyan
         $env:JAVA_HOME = "C:\Users\Serenio\.jdks\corretto-17.0.4.1"
-        .\gradlew.bat assembleDebug
+        .\gradlew.bat assembleDebug -PenableDemoMode=false
         if ($LASTEXITCODE -ne 0) { throw "Gradle assembleDebug failed." }
         Write-Host "APK ready at: $apkSource" -ForegroundColor Green
     }
@@ -37,8 +37,12 @@ try {
             $repoSlug = (gh repo view --json nameWithOwner --jq ".nameWithOwner").Trim()
             if (-not $repoSlug) { throw "Could not determine GitHub repository slug via gh." }
 
+            $prevPref = $ErrorActionPreference
+            $ErrorActionPreference = "Continue"
             $existing = gh release view $tag --json tagName 2>$null
-            if ($LASTEXITCODE -eq 0 -and $existing) {
+            $existsCode = $LASTEXITCODE
+            $ErrorActionPreference = $prevPref
+            if ($existsCode -eq 0 -and $existing) {
                 gh release upload $tag $apkSource --clobber
                 if ($LASTEXITCODE -ne 0) { throw "gh release upload failed." }
             } else {
