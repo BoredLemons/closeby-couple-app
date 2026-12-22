@@ -24,6 +24,22 @@ enum class ReactionType {
     HEART
 }
 
+enum class MoodType(val emoji: String, val label: String, val colorHex: Long) {
+    HAPPY("😊", "Happy", 0xFFF4C563),
+    COZY("☕", "Cozy", 0xFFD99A6C),
+    LOVED("💖", "Loved", 0xFFE37D6B),
+    CALM("🌿", "Calm", 0xFF8AB09B),
+    TIRED("😴", "Tired", 0xFF7E9BB2),
+    STRESSED("🌧️", "Stressed", 0xFF9E8A9E)
+}
+
+enum class PhotoSlot(val id: String, val label: String) {
+    POLAROID_1("polaroid_1", "Polaroid 1"),
+    POLAROID_2("polaroid_2", "Polaroid 2"),
+    POLAROID_3("polaroid_3", "Polaroid 3"),
+    SHELF_FRAME("shelf_frame", "Shelf Frame")
+}
+
 enum class AppTab(val routeKey: String) {
     LOCATION("location"),
     ROOM("room"),
@@ -70,6 +86,34 @@ data class LatteArtPost(
     val commentUpdatedAtMillis: Long = 0L
 )
 
+data class MoodEntry(
+    val dateKey: String = "",
+    val uid: String = "",
+    val authorName: String = "",
+    val authorRole: PartnerRole = PartnerRole.GIRL,
+    val mood: MoodType = MoodType.COZY,
+    val reason: String = "",
+    val updatedAtMillis: Long = 0L,
+    val imageBase64: String = "",
+    val imagesBase64: List<String> = emptyList()
+) {
+    val allImages: List<String>
+        get() = when {
+            imagesBase64.isNotEmpty() -> imagesBase64.filter { it.isNotBlank() }
+            imageBase64.isNotBlank() -> listOf(imageBase64)
+            else -> emptyList()
+        }
+}
+
+data class RoomPhoto(
+    val slotId: String = "",
+    val imageBase64: String = "",
+    val caption: String = "",
+    val authorName: String = "",
+    val authorRole: PartnerRole = PartnerRole.GIRL,
+    val updatedAtMillis: Long = 0L
+)
+
 data class Milestone(
     val id: String = "",
     val title: String = "",
@@ -104,6 +148,8 @@ data class CoupleRoomState(
     val partner: PartnerProfile = PartnerProfile(role = PartnerRole.BOY, name = "Partner"),
     val fridgeNote: FridgeNote = FridgeNote(),
     val latteArt: LatteArtPost = LatteArtPost(),
+    val moods: List<MoodEntry> = emptyList(),
+    val roomPhotos: Map<String, RoomPhoto> = emptyMap(),
     val milestones: List<Milestone> = emptyList(),
     val latestEvent: RoomEvent? = null,
     val distanceKm: Double = 4.2,

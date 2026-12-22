@@ -62,7 +62,10 @@ import com.closeby.app.ui.location.LocationScreen
 import com.closeby.app.ui.permissions.PermissionsSetupDialog
 import com.closeby.app.ui.room.LatteArtCommentDialog
 import com.closeby.app.ui.room.LatteArtPhotoDialog
+import com.closeby.app.ui.room.MoodCalendarDialog
+import com.closeby.app.ui.room.PolaroidsGalleryDialog
 import com.closeby.app.ui.room.RoomScreen
+import com.closeby.app.ui.room.ShelfFrameDialog
 import com.closeby.app.ui.theme.ClayAvatarBadge
 import com.closeby.app.ui.theme.ClayCard
 import com.closeby.app.ui.theme.ClayPill
@@ -94,6 +97,9 @@ fun MainScreen(viewModel: MainViewModel) {
     val updateStatusText by viewModel.updateStatusText.collectAsState()
 
     var showFridgeModal by remember { mutableStateOf(false) }
+    var showCalendarModal by remember { mutableStateOf(false) }
+    var showPolaroidsModal by remember { mutableStateOf(false) }
+    var showShelfFrameModal by remember { mutableStateOf(false) }
     var showLatteArtPhotoModal by remember { mutableStateOf(false) }
     var showLatteArtNoteModal by remember { mutableStateOf(false) }
     var showAddMilestoneModal by remember { mutableStateOf(false) }
@@ -138,6 +144,9 @@ fun MainScreen(viewModel: MainViewModel) {
                         onOpenMilestones = { viewModel.selectTab(AppTab.US) },
                         onOpenMap = { viewModel.selectTab(AppTab.LOCATION) },
                         onOpenFridge = { showFridgeModal = true },
+                        onOpenCalendar = { showCalendarModal = true },
+                        onOpenPolaroids = { showPolaroidsModal = true },
+                        onOpenShelfFrame = { showShelfFrameModal = true },
                         onOpenLatteArtPhoto = { showLatteArtPhotoModal = true },
                         onOpenLatteArtNote = { showLatteArtNoteModal = true },
                         onOpenSettings = { showSettingsModal = true },
@@ -160,6 +169,12 @@ fun MainScreen(viewModel: MainViewModel) {
                         onUpdateStartDate = viewModel::updateRelationshipStart,
                         onOpenPairingSettings = { showSettingsModal = true },
                         onSimulatePoke = viewModel::simulatePartnerPoke,
+                        onSimulateHeart = viewModel::simulatePartnerHeart,
+                        onSimulateFridgeNote = viewModel::simulatePartnerFridgeNote,
+                        onSimulateLattePhoto = viewModel::simulatePartnerLattePhoto,
+                        onSimulateLatteComment = viewModel::simulatePartnerLatteComment,
+                        onSimulateLighting = viewModel::simulatePartnerLighting,
+                        onSimulateMood = viewModel::simulatePartnerMood,
                         onSimulateLowBattery = viewModel::simulateLowBattery,
                         onResetDemoBattery = viewModel::resetDemoBattery,
                         onTogglePartnerStatus = viewModel::toggleDemoPartnerStatus
@@ -219,11 +234,37 @@ fun MainScreen(viewModel: MainViewModel) {
                 )
             }
 
+            if (showCalendarModal) {
+                MoodCalendarDialog(
+                    state = state,
+                    onDismiss = { showCalendarModal = false },
+                    onSaveMood = viewModel::saveMyMood
+                )
+            }
+
+            if (showPolaroidsModal) {
+                PolaroidsGalleryDialog(
+                    state = state,
+                    onDismiss = { showPolaroidsModal = false },
+                    onUploadPhoto = viewModel::uploadRoomPhoto,
+                    onSaveCaption = viewModel::saveRoomPhotoCaption
+                )
+            }
+
+            if (showShelfFrameModal) {
+                ShelfFrameDialog(
+                    state = state,
+                    onDismiss = { showShelfFrameModal = false },
+                    onUploadPhoto = viewModel::uploadRoomPhoto,
+                    onSaveCaption = viewModel::saveRoomPhotoCaption
+                )
+            }
+
             if (showLatteArtPhotoModal) {
                 LatteArtPhotoDialog(
                     state = state,
                     onDismiss = { showLatteArtPhotoModal = false },
-                    onUploadLatteArt = viewModel::uploadLatteArt,
+                    onUploadLatteArtBytes = viewModel::uploadCroppedLatteArt,
                     onSaveCaption = viewModel::saveLatteArtCaption
                 )
             }
@@ -271,6 +312,10 @@ fun MainScreen(viewModel: MainViewModel) {
                     onCreateCode = viewModel::createPairingCode,
                     onJoinCode = viewModel::joinPairingCode,
                     onToggleDemo = viewModel::toggleDemoMode,
+                    onUnpairRoom = {
+                        showSettingsModal = false
+                        viewModel.unpairRoom()
+                    },
                     onOpenPermissions = {
                         showSettingsModal = false
                         viewModel.openPermissionsDialog()
@@ -516,6 +561,7 @@ private fun SettingsPairingDialog(
     onCreateCode: () -> Unit,
     onJoinCode: (String) -> Unit,
     onToggleDemo: (Boolean) -> Unit,
+    onUnpairRoom: () -> Unit,
     onOpenPermissions: () -> Unit,
     onCheckForUpdate: () -> Unit
 ) {
@@ -733,6 +779,17 @@ private fun SettingsPairingDialog(
                     )
                 }
 
+                if (state.isPaired && !state.isDemoMode) {
+                    ClayPrimaryButton(
+                        text = "Unpair / Leave Room",
+                        onClick = onUnpairRoom,
+                        containerColor = colors.surface,
+                        borderColor = colors.coral,
+                        contentColor = colors.coral,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
                 ClayPrimaryButton(
                     text = "Review Permissions",
                     onClick = onOpenPermissions,
@@ -768,20 +825,28 @@ private fun SettingsPairingDialog(
                 )
 
                 if (state.hasFirebaseConfig) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Use Demo Mode",
+                                color = colors.text,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Switch(
+                                checked = state.isDemoMode,
+                                onCheckedChange = onToggleDemo
+                            )
+                        }
                         Text(
-                            text = "Use Demo Mode",
-                            color = colors.text,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Switch(
-                            checked = state.isDemoMode,
-                            onCheckedChange = onToggleDemo
+                            text = "Test locally without syncing (switch role to Girl to test Latte Art).",
+                            color = colors.subtext,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 }

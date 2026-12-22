@@ -19,10 +19,14 @@ import com.closeby.app.data.model.LatteArtPost
 import com.closeby.app.data.model.LightingMode
 import java.io.ByteArrayOutputStream
 import com.closeby.app.data.model.Milestone
+import com.closeby.app.data.model.MoodEntry
+import com.closeby.app.data.model.MoodType
 import com.closeby.app.data.model.PartnerProfile
 import com.closeby.app.data.model.PartnerRole
+import com.closeby.app.data.model.PhotoSlot
 import com.closeby.app.data.model.ReactionType
 import com.closeby.app.data.model.RoomEvent
+import com.closeby.app.data.model.RoomPhoto
 import com.closeby.app.util.DateUtils
 import com.closeby.app.util.GeoUtils
 import com.closeby.app.util.PairingCodeUtils
@@ -40,8 +44,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import java.util.UUID
 
@@ -67,26 +73,54 @@ class CloseByRepository(private val context: Context) {
             ?.takeIf { !it.isAnonymous }
     }
 
+    private data class RoomConnectionKey(
+        val coupleId: String,
+        val activePairingCode: String,
+        val demoModeForced: Boolean,
+        val myRole: PartnerRole,
+        val myName: String,
+        val relationshipStartEpochDay: Long,
+        val partnerName: String,
+        val authVersion: Int
+    )
+
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    val roomStateFlow: Flow<CoupleRoomState> = combine(prefs.settingsFlow, _authVersion) { settings, _ ->
-        settings
-    }.flatMapLatest { settings ->
-        val useFirebase = hasFirebaseConfig && !settings.demoModeForced && settings.coupleId.isNotBlank()
+    val roomStateFlow: Flow<CoupleRoomState> = combine(prefs.settingsFlow, _authVersion) { settings, av ->
+        RoomConnectionKey(
+            coupleId = settings.coupleId,
+            activePairingCode = settings.activePairingCode,
+            demoModeForced = settings.demoModeForced,
+            myRole = settings.myRole,
+            myName = settings.myName,
+            relationshipStartEpochDay = settings.relationshipStartEpochDay,
+            partnerName = settings.partnerName,
+            authVersion = av
+        )
+    }.distinctUntilChanged().flatMapLatest { key ->
+        val useFirebase = hasFirebaseConfig && !key.demoModeForced && key.coupleId.isNotBlank()
         if (useFirebase) {
-            observeFirebaseRoom(settings)
+            observeFirebaseRoom(key)
         } else {
-            observeDemoRoom(settings)
+            observeDemoRoom(key)
         }
     }
 
-    private fun observeDemoRoom(settings: PersistedSettings): Flow<CoupleRoomState> {
-        return combine(prefs.demoFlow, _demoLatestEvent, _refreshing, _error) { demo, event, refreshing, err ->
-            buildDemoState(settings, demo, event, refreshing, err)
+    private fun observeDemoRoom(key: RoomConnectionKey): Flow<CoupleRoomState> {
+        val localLightingFlow = prefs.settingsFlow.map { it.lightingMode }.distinctUntilChanged()
+        return combine(
+            prefs.demoFlow,
+            localLightingFlow,
+            _demoLatestEvent,
+            _refreshing,
+            _error
+        ) { demo, lightingMode, event, refreshing, err ->
+            buildDemoState(key, lightingMode, demo, event, refreshing, err)
         }
     }
 
     private fun buildDemoState(
-        settings: PersistedSettings,
+        key: RoomConnectionKey,
+        lightingMode: LightingMode,
         demo: DemoSnapshot,
         event: RoomEvent?,
         refreshing: Boolean,
@@ -95,8 +129,8 @@ class CloseByRepository(private val context: Context) {
         val gUser = currentGoogleUser()
         val me = PartnerProfile(
             uid = gUser?.uid ?: "demo_me",
-            role = settings.myRole,
-            name = settings.myName,
+            role = key.myRole,
+            name = key.myName,
             isFree = demo.myFree,
             busyActivity = if (demo.myFree) BusyActivity.NONE else demo.myBusyActivity,
             latitude = demo.myLat,
@@ -108,8 +142,8 @@ class CloseByRepository(private val context: Context) {
         )
         val partner = PartnerProfile(
             uid = "demo_partner",
-            role = settings.myRole.opposite,
-            name = settings.partnerName,
+            role = key.myRole.opposite,
+            name = key.partnerName,
             isFree = demo.partnerFree,
             busyActivity = if (demo.partnerFree) BusyActivity.NONE else demo.partnerBusyActivity,
             latitude = demo.partnerLat,
@@ -126,16 +160,18 @@ class CloseByRepository(private val context: Context) {
             isSignedInWithGoogle = gUser != null,
             userEmail = gUser?.email,
             userDisplayName = gUser?.displayName,
-            isPaired = settings.coupleId.isNotBlank(),
-            coupleId = settings.coupleId,
-            activePairingCode = settings.activePairingCode,
-            myRole = settings.myRole,
-            lightingMode = settings.lightingMode,
-            relationshipStartEpochDay = settings.relationshipStartEpochDay,
+            isPaired = key.coupleId.isNotBlank(),
+            coupleId = key.coupleId,
+            activePairingCode = key.activePairingCode,
+            myRole = key.myRole,
+            lightingMode = lightingMode,
+            relationshipStartEpochDay = key.relationshipStartEpochDay,
             me = me,
             partner = partner,
             fridgeNote = demo.fridgeNote,
             latteArt = demo.latteArt,
+            moods = demo.moods,
+            roomPhotos = demo.roomPhotos,
             milestones = DateUtils.sortMilestones(demo.milestones),
             latestEvent = event,
             distanceKm = distanceKm,
@@ -145,20 +181,23 @@ class CloseByRepository(private val context: Context) {
         )
     }
 
-    private fun observeFirebaseRoom(settings: PersistedSettings): Flow<CoupleRoomState> = callbackFlow {
+    private fun observeFirebaseRoom(key: RoomConnectionKey): Flow<CoupleRoomState> = callbackFlow {
         val db = FirebaseFirestore.getInstance()
         val auth = FirebaseAuth.getInstance()
-        val coupleRef = db.collection("couples").document(settings.coupleId)
+        val coupleRef = db.collection("couples").document(key.coupleId)
         val gUser = currentGoogleUser()
         val myUid = auth.currentUser?.uid ?: ""
 
-        var fridgeNote = FridgeNote()
+        var coupleLoaded = false
+        var fridgeNote = FridgeNote(updatedAtMillis = 0L)
         var latteArt = LatteArtPost()
-        var milestones: List<Milestone> = defaultMilestones()
-        var startEpochDay = settings.relationshipStartEpochDay
-        var syncedLightingMode = settings.lightingMode
-        var me = PartnerProfile(uid = myUid, role = settings.myRole, name = settings.myName, hasValidLocation = false)
-        var partner = PartnerProfile(role = settings.myRole.opposite, name = settings.partnerName, hasValidLocation = false)
+        var moods: List<MoodEntry> = emptyList()
+        var roomPhotos: Map<String, RoomPhoto> = emptyMap()
+        var milestones: List<Milestone> = emptyList()
+        var startEpochDay = key.relationshipStartEpochDay
+        var syncedLightingMode = LightingMode.DAY
+        var me = PartnerProfile(uid = myUid, role = key.myRole, name = key.myName, hasValidLocation = false)
+        var partner = PartnerProfile(role = key.myRole.opposite, name = key.partnerName, hasValidLocation = false)
         var latestEvent: RoomEvent? = null
 
         fun buildState(): CoupleRoomState {
@@ -175,15 +214,17 @@ class CloseByRepository(private val context: Context) {
                 userEmail = gUser?.email,
                 userDisplayName = gUser?.displayName,
                 isPaired = true,
-                coupleId = settings.coupleId,
-                activePairingCode = settings.activePairingCode,
-                myRole = settings.myRole,
+                coupleId = key.coupleId,
+                activePairingCode = key.activePairingCode,
+                myRole = key.myRole,
                 lightingMode = syncedLightingMode,
                 relationshipStartEpochDay = startEpochDay,
                 me = me,
                 partner = partner,
                 fridgeNote = fridgeNote,
                 latteArt = latteArt,
+                moods = moods,
+                roomPhotos = roomPhotos,
                 milestones = DateUtils.sortMilestones(milestones),
                 latestEvent = latestEvent,
                 distanceKm = distanceKm,
@@ -208,19 +249,20 @@ class CloseByRepository(private val context: Context) {
                         text = noteMap["text"] as? String ?: fridgeNote.text,
                         authorName = noteMap["authorName"] as? String ?: fridgeNote.authorName,
                         authorRole = PartnerRole.entries.firstOrNull { it.name == roleName } ?: PartnerRole.BOY,
-                        updatedAtMillis = (noteMap["updatedAtMillis"] as? Number)?.toLong() ?: System.currentTimeMillis()
+                        updatedAtMillis = (noteMap["updatedAtMillis"] as? Number)?.toLong() ?: 0L
                     )
                 }
                 startEpochDay = (snap.get("relationshipStartEpochDay") as? Number)?.toLong()
-                    ?: settings.relationshipStartEpochDay
+                    ?: key.relationshipStartEpochDay
                 val lightRaw = snap.getString("lightingMode")
                 if (lightRaw == LightingMode.NIGHT.name) {
                     syncedLightingMode = LightingMode.NIGHT
                 } else if (lightRaw == LightingMode.DAY.name) {
                     syncedLightingMode = LightingMode.DAY
                 }
+                coupleLoaded = true
+                trySend(buildState())
             }
-            trySend(buildState())
         }
 
         regs += coupleRef.collection("members").addSnapshotListener { snap, _ ->
@@ -229,13 +271,13 @@ class CloseByRepository(private val context: Context) {
                     val uid = doc.id
                     val roleRaw = doc.getString("role")
                     val role = PartnerRole.entries.firstOrNull { it.name == roleRaw }
-                        ?: if (uid == myUid) settings.myRole else settings.myRole.opposite
+                        ?: if (uid == myUid) key.myRole else key.myRole.opposite
                     val busyRaw = doc.getString("busyActivity")
                     val isFree = doc.getBoolean("isFree") ?: true
                     val busyActivity = if (isFree) {
                         BusyActivity.NONE
                     } else {
-                        BusyActivity.entries.firstOrNull { it.name == busyRaw } ?: BusyActivity.READING
+                        BusyActivity.entries.firstOrNull { it.name == busyRaw } ?: BusyActivity.LAPTOP
                     }
                     val lat = doc.getDouble("latitude")
                     val lon = doc.getDouble("longitude")
@@ -247,7 +289,7 @@ class CloseByRepository(private val context: Context) {
                     val profile = PartnerProfile(
                         uid = uid,
                         role = role,
-                        name = doc.getString("name") ?: if (uid == myUid) settings.myName else settings.partnerName,
+                        name = doc.getString("name") ?: if (uid == myUid) key.myName else key.partnerName,
                         isFree = isFree,
                         busyActivity = busyActivity,
                         statusText = doc.getString("statusText") ?: "",
@@ -256,11 +298,11 @@ class CloseByRepository(private val context: Context) {
                         hasValidLocation = hasValidLoc,
                         batteryLevel = (doc.getLong("batteryLevel") ?: 80L).toInt(),
                         isCharging = doc.getBoolean("isCharging") ?: false,
-                        lastUpdatedMillis = doc.getLong("lastUpdatedMillis") ?: System.currentTimeMillis()
+                        lastUpdatedMillis = doc.getLong("lastUpdatedMillis") ?: 0L
                     )
                     if (uid == myUid) me = profile else partner = profile
                 }
-                trySend(buildState())
+                if (coupleLoaded) trySend(buildState())
             }
         }
 
@@ -275,7 +317,7 @@ class CloseByRepository(private val context: Context) {
                         icon = doc.getString("icon") ?: "💖"
                     )
                 }
-                trySend(buildState())
+                if (coupleLoaded) trySend(buildState())
             }
         }
 
@@ -294,7 +336,55 @@ class CloseByRepository(private val context: Context) {
                     commentAuthorRole = PartnerRole.entries.firstOrNull { it.name == commentRoleRaw } ?: PartnerRole.BOY,
                     commentUpdatedAtMillis = snap.getLong("commentUpdatedAtMillis") ?: 0L
                 )
-                trySend(buildState())
+                if (coupleLoaded) trySend(buildState())
+            }
+        }
+
+        regs += coupleRef.collection("moods").addSnapshotListener { snap, _ ->
+            if (snap != null) {
+                moods = snap.documents.mapNotNull { doc ->
+                    val dateKey = doc.getString("dateKey") ?: return@mapNotNull null
+                    val moodRaw = doc.getString("mood")
+                    val roleRaw = doc.getString("authorRole")
+                    val legacyImg = doc.getString("imageBase64") ?: ""
+                    val rawList = (doc.get("imagesBase64") as? List<*>)
+                        ?.mapNotNull { it as? String }
+                        ?.filter { it.isNotBlank() }
+                        .orEmpty()
+                    val resolvedImgs = if (rawList.isNotEmpty()) rawList
+                    else if (legacyImg.isNotBlank()) listOf(legacyImg)
+                    else emptyList()
+                    MoodEntry(
+                        dateKey = dateKey,
+                        uid = doc.getString("uid") ?: "",
+                        authorName = doc.getString("authorName") ?: "",
+                        authorRole = PartnerRole.entries.firstOrNull { it.name == roleRaw } ?: PartnerRole.GIRL,
+                        mood = MoodType.entries.firstOrNull { it.name == moodRaw } ?: MoodType.COZY,
+                        reason = doc.getString("reason") ?: "",
+                        updatedAtMillis = doc.getLong("updatedAtMillis") ?: 0L,
+                        imageBase64 = resolvedImgs.firstOrNull() ?: "",
+                        imagesBase64 = resolvedImgs
+                    )
+                }
+                if (coupleLoaded) trySend(buildState())
+            }
+        }
+
+        regs += coupleRef.collection("photos").addSnapshotListener { snap, _ ->
+            if (snap != null) {
+                roomPhotos = snap.documents.mapNotNull { doc ->
+                    val slotId = doc.getString("slotId") ?: doc.id
+                    val roleRaw = doc.getString("authorRole")
+                    slotId to RoomPhoto(
+                        slotId = slotId,
+                        imageBase64 = doc.getString("imageBase64") ?: "",
+                        caption = doc.getString("caption") ?: "",
+                        authorName = doc.getString("authorName") ?: "",
+                        authorRole = PartnerRole.entries.firstOrNull { it.name == roleRaw } ?: PartnerRole.GIRL,
+                        updatedAtMillis = doc.getLong("updatedAtMillis") ?: 0L
+                    )
+                }.toMap()
+                if (coupleLoaded) trySend(buildState())
             }
         }
 
@@ -317,11 +407,10 @@ class CloseByRepository(private val context: Context) {
                         message = doc.getString("message") ?: "",
                         createdAtMillis = doc.getLong("createdAtMillis") ?: 0L
                     )
-                    trySend(buildState())
+                    if (coupleLoaded) trySend(buildState())
                 }
             }
 
-        trySend(buildState())
         awaitClose { regs.forEach { it.remove() } }
     }
 
@@ -355,6 +444,12 @@ class CloseByRepository(private val context: Context) {
 
     suspend fun signOutGoogle() {
         GoogleAuthHelper.signOut(context)
+        prefs.clearPairing()
+        _authVersion.value++
+    }
+
+    suspend fun unpairRoom() {
+        prefs.clearPairing()
         _authVersion.value++
     }
 
@@ -445,6 +540,16 @@ class CloseByRepository(private val context: Context) {
     suspend fun uploadLatteArt(imageUri: Uri, caption: String): Result<Unit> = runCatching {
         val b64 = encodeImageUriToBase64(imageUri)
             ?: error("Could not read that image. Try another photo!")
+        saveLatteArtBase64(b64, caption)
+    }
+
+    suspend fun uploadLatteArtBytes(jpegBytes: ByteArray, caption: String): Result<Unit> = runCatching {
+        if (jpegBytes.size > 290_000) error("Cropped image is too large. Try zooming/cropping slightly.")
+        val b64 = Base64.encodeToString(jpegBytes, Base64.NO_WRAP)
+        saveLatteArtBase64(b64, caption)
+    }
+
+    private suspend fun saveLatteArtBase64(b64: String, caption: String) {
         val settings = prefs.settingsFlow.first()
         val existing = fetchExistingLatteArt(settings)
         val now = System.currentTimeMillis()
@@ -675,6 +780,127 @@ class CloseByRepository(private val context: Context) {
     suspend fun simulateLowBattery() {
         prefs.updateDemoPartnerTelemetry(battery = 15, isCharging = false)
         syncWidgetSnapshot()
+    }
+
+    suspend fun saveMyMood(
+        dateKey: String,
+        mood: MoodType,
+        reason: String,
+        imagesBase64: List<String> = emptyList()
+    ): Result<Unit> = runCatching {
+        val settings = prefs.settingsFlow.first()
+        val now = System.currentTimeMillis()
+        val cleanReason = reason.trim().take(240)
+        val safeName = settings.myName.trim().ifBlank { "You" }.take(60)
+        val safeList = imagesBase64.filter { it.isNotBlank() && it.length <= 215_000 }.take(4)
+        val primaryB64 = safeList.firstOrNull() ?: ""
+        if (isLiveFirebase(settings)) {
+            val uid = ensureSignedInUid() ?: error("Please sign in first.")
+            val docId = "${dateKey}_${uid}"
+            FirebaseFirestore.getInstance()
+                .collection("couples").document(settings.coupleId)
+                .collection("moods").document(docId)
+                .set(
+                    mapOf(
+                        "dateKey" to dateKey,
+                        "uid" to uid,
+                        "authorName" to safeName,
+                        "authorRole" to settings.myRole.name,
+                        "mood" to mood.name,
+                        "reason" to cleanReason,
+                        "updatedAtMillis" to now,
+                        "imageBase64" to primaryB64,
+                        "imagesBase64" to safeList
+                    )
+                ).await()
+        } else {
+            prefs.upsertDemoMood(
+                MoodEntry(
+                    dateKey = dateKey,
+                    uid = "demo_me",
+                    authorName = safeName,
+                    authorRole = settings.myRole,
+                    mood = mood,
+                    reason = cleanReason,
+                    updatedAtMillis = now,
+                    imageBase64 = primaryB64,
+                    imagesBase64 = safeList
+                )
+            )
+        }
+    }
+
+    suspend fun saveRoomPhotoBytes(slot: PhotoSlot, jpegBytes: ByteArray, caption: String): Result<Unit> = runCatching {
+        if (jpegBytes.size > 290_000) error("Cropped image is too large. Try zooming in slightly.")
+        val b64 = Base64.encodeToString(jpegBytes, Base64.NO_WRAP)
+        val settings = prefs.settingsFlow.first()
+        val now = System.currentTimeMillis()
+        val safeCaption = caption.trim().take(120)
+        val safeName = settings.myName.trim().ifBlank { "You" }.take(60)
+        val photo = RoomPhoto(
+            slotId = slot.id,
+            imageBase64 = b64,
+            caption = safeCaption,
+            authorName = safeName,
+            authorRole = settings.myRole,
+            updatedAtMillis = now
+        )
+        writeRoomPhoto(settings, photo)
+    }
+
+    suspend fun updateRoomPhotoCaption(slot: PhotoSlot, caption: String): Result<Unit> = runCatching {
+        val settings = prefs.settingsFlow.first()
+        val existing = fetchExistingRoomPhoto(settings, slot)
+        val safeCaption = caption.trim().take(120)
+        val updated = existing.copy(
+            slotId = slot.id,
+            caption = safeCaption,
+            authorName = existing.authorName.ifBlank { settings.myName }.take(60),
+            updatedAtMillis = if (existing.updatedAtMillis > 0L) existing.updatedAtMillis else System.currentTimeMillis()
+        )
+        writeRoomPhoto(settings, updated)
+    }
+
+    private suspend fun fetchExistingRoomPhoto(settings: PersistedSettings, slot: PhotoSlot): RoomPhoto {
+        if (!isLiveFirebase(settings)) {
+            return prefs.demoFlow.first().roomPhotos[slot.id] ?: RoomPhoto(slotId = slot.id)
+        }
+        val snap = runCatching {
+            FirebaseFirestore.getInstance()
+                .collection("couples").document(settings.coupleId)
+                .collection("photos").document(slot.id)
+                .get().await()
+        }.getOrNull()
+        if (snap == null || !snap.exists()) return RoomPhoto(slotId = slot.id)
+        val roleRaw = snap.getString("authorRole")
+        return RoomPhoto(
+            slotId = snap.getString("slotId") ?: slot.id,
+            imageBase64 = snap.getString("imageBase64") ?: "",
+            caption = snap.getString("caption") ?: "",
+            authorName = snap.getString("authorName") ?: "",
+            authorRole = PartnerRole.entries.firstOrNull { it.name == roleRaw } ?: PartnerRole.GIRL,
+            updatedAtMillis = snap.getLong("updatedAtMillis") ?: 0L
+        )
+    }
+
+    private suspend fun writeRoomPhoto(settings: PersistedSettings, photo: RoomPhoto) {
+        if (isLiveFirebase(settings)) {
+            FirebaseFirestore.getInstance()
+                .collection("couples").document(settings.coupleId)
+                .collection("photos").document(photo.slotId)
+                .set(
+                    mapOf(
+                        "slotId" to photo.slotId,
+                        "imageBase64" to photo.imageBase64,
+                        "caption" to photo.caption,
+                        "authorName" to photo.authorName,
+                        "authorRole" to photo.authorRole.name,
+                        "updatedAtMillis" to photo.updatedAtMillis
+                    )
+                ).await()
+        } else {
+            prefs.upsertDemoRoomPhoto(photo)
+        }
     }
 
     suspend fun resetDemoBattery() {

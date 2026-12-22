@@ -1,6 +1,6 @@
 ﻿param(
     [string]$ApkUrl = "",
-    [string]$Notes = "Unified barista café wing, 3D clay floating notes, separate latte art & note windows, caption-only save, synced Day/Night mode, Work wording, and live OTA auto-updates!",
+    [string]$Notes = "Release update!",
     [switch]$SkipBuild
 )
 
@@ -29,7 +29,6 @@ try {
         Write-Host "APK ready at: $apkSource" -ForegroundColor Green
     }
 
-    # Auto-publish APK to GitHub Releases when -ApkUrl is omitted
     if (-not $ApkUrl) {
         $tag = "v$versionName"
         Write-Host "Uploading APK to GitHub Release $tag..." -ForegroundColor Cyan
@@ -55,7 +54,6 @@ try {
 
     New-Item -ItemType Directory -Force -Path $hostingDir | Out-Null
 
-    # Safety: Firebase Spark blocks executable (.apk) files on Hosting — only version.json goes here.
     $staleApk = Join-Path $hostingDir "closeby-latest.apk"
     if (Test-Path $staleApk) { Remove-Item $staleApk -Force }
 

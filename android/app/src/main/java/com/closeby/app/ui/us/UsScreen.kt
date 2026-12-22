@@ -61,6 +61,12 @@ fun UsScreen(
     onUpdateStartDate: (Long) -> Unit,
     onOpenPairingSettings: () -> Unit,
     onSimulatePoke: () -> Unit,
+    onSimulateHeart: () -> Unit,
+    onSimulateFridgeNote: () -> Unit,
+    onSimulateLattePhoto: () -> Unit,
+    onSimulateLatteComment: () -> Unit,
+    onSimulateLighting: () -> Unit,
+    onSimulateMood: () -> Unit,
     onSimulateLowBattery: () -> Unit,
     onResetDemoBattery: () -> Unit,
     onTogglePartnerStatus: () -> Unit
@@ -301,7 +307,7 @@ fun UsScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = "TEST ALERTS & WIDGETS (DEMO)",
+                        text = "TEST NOTIFICATIONS & WIDGETS (DEMO)",
                         color = colors.subtext,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.ExtraBold,
@@ -309,7 +315,7 @@ fun UsScreen(
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ClayPrimaryButton(
-                            text = "Partner Poke",
+                            text = "👉 Poke",
                             onClick = onSimulatePoke,
                             containerColor = colors.butter,
                             borderColor = colors.butterDeep,
@@ -317,20 +323,74 @@ fun UsScreen(
                             modifier = Modifier.weight(1f)
                         )
                         ClayPrimaryButton(
-                            text = "15% Alert",
-                            onClick = onSimulateLowBattery,
-                            containerColor = colors.coral,
-                            borderColor = colors.coralDeep,
+                            text = "💖 Heart",
+                            onClick = onSimulateHeart,
+                            containerColor = colors.blush,
+                            borderColor = colors.coral,
+                            contentColor = Color(0xFF5C2E2E),
                             modifier = Modifier.weight(1f)
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ClayPrimaryButton(
+                            text = "📝 Fridge Note",
+                            onClick = onSimulateFridgeNote,
+                            containerColor = colors.surface,
+                            borderColor = colors.border,
+                            contentColor = colors.text,
+                            modifier = Modifier.weight(1f)
+                        )
+                        ClayPrimaryButton(
+                            text = "☕ Today's Pour",
+                            onClick = onSimulateLattePhoto,
+                            containerColor = colors.surface,
+                            borderColor = colors.border,
+                            contentColor = colors.text,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ClayPrimaryButton(
+                            text = "💛 Café Note",
+                            onClick = onSimulateLatteComment,
+                            containerColor = colors.butter,
+                            borderColor = colors.butterDeep,
+                            contentColor = Color(0xFF4A3928),
+                            modifier = Modifier.weight(1f)
+                        )
+                        ClayPrimaryButton(
+                            text = "🌙 Day / Night",
+                            onClick = onSimulateLighting,
+                            containerColor = colors.surface,
+                            borderColor = colors.border,
+                            contentColor = colors.text,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ClayPrimaryButton(
+                            text = "😊 Mood Log",
+                            onClick = onSimulateMood,
+                            containerColor = colors.sage,
+                            borderColor = colors.sageDeep,
+                            contentColor = Color(0xFF23362C),
+                            modifier = Modifier.weight(1f)
+                        )
                         ClayPrimaryButton(
                             text = "Partner Status",
                             onClick = onTogglePartnerStatus,
                             containerColor = colors.sage,
                             borderColor = colors.sageDeep,
                             contentColor = Color(0xFF23362C),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ClayPrimaryButton(
+                            text = "15% Alert",
+                            onClick = onSimulateLowBattery,
+                            containerColor = colors.coral,
+                            borderColor = colors.coralDeep,
                             modifier = Modifier.weight(1f)
                         )
                         ClayPrimaryButton(

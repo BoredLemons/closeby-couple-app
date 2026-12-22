@@ -15,8 +15,11 @@ import com.closeby.app.data.model.FridgeNote
 import com.closeby.app.data.model.LatteArtPost
 import com.closeby.app.data.model.LightingMode
 import com.closeby.app.data.model.Milestone
+import com.closeby.app.data.model.MoodEntry
+import com.closeby.app.data.model.MoodType
 import com.closeby.app.data.model.PartnerProfile
 import com.closeby.app.data.model.PartnerRole
+import com.closeby.app.data.model.RoomPhoto
 import com.closeby.app.util.DateUtils
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -55,7 +58,16 @@ data class PersistedSettings(
     val relationshipStartEpochDay: Long = DateUtils.todayEpochDay() - 216L,
     val lastLowBatteryAlertMillis: Long = 0L,
     val lastSeenEventId: String = "",
-    val lastMilestoneAlertKey: String = ""
+    val lastMilestoneAlertKey: String = "",
+    val actionBaselineSeeded: Boolean = false,
+    val lastSeenFridgeAt: Long = 0L,
+    val lastSeenLattePhotoAt: Long = 0L,
+    val lastSeenLatteCommentAt: Long = 0L,
+    val lastSeenPartnerFree: Int = -1,
+    val lastSeenLighting: String = "",
+    val lastSeenMilestoneIds: Set<String> = emptySet(),
+    val lastSeenMoodAt: Long = 0L,
+    val lastSeenPhotoAt: Long = 0L
 )
 
 data class DemoSnapshot(
@@ -75,6 +87,8 @@ data class DemoSnapshot(
     val partnerUpdatedAt: Long = System.currentTimeMillis() - 180_000L,
     val fridgeNote: FridgeNote = FridgeNote(),
     val latteArt: LatteArtPost = LatteArtPost(),
+    val moods: List<MoodEntry> = emptyList(),
+    val roomPhotos: Map<String, RoomPhoto> = emptyMap(),
     val milestones: List<Milestone> = defaultMilestones()
 )
 
@@ -117,6 +131,15 @@ class CloseByPreferences(private val context: Context) {
         val LAST_LOW_BAT_ALERT = longPreferencesKey("last_low_bat_alert")
         val LAST_EVENT_ID = stringPreferencesKey("last_event_id")
         val LAST_MILESTONE_ALERT = stringPreferencesKey("last_milestone_alert")
+        val ACTION_BASELINE_SEEDED = booleanPreferencesKey("action_baseline_seeded")
+        val LAST_SEEN_FRIDGE_AT = longPreferencesKey("last_seen_fridge_at")
+        val LAST_SEEN_LATTE_PHOTO_AT = longPreferencesKey("last_seen_latte_photo_at")
+        val LAST_SEEN_LATTE_COMMENT_AT = longPreferencesKey("last_seen_latte_comment_at")
+        val LAST_SEEN_PARTNER_FREE = intPreferencesKey("last_seen_partner_free")
+        val LAST_SEEN_LIGHTING = stringPreferencesKey("last_seen_lighting")
+        val LAST_SEEN_MILESTONE_IDS = stringPreferencesKey("last_seen_milestone_ids")
+        val LAST_SEEN_MOOD_AT = longPreferencesKey("last_seen_mood_at")
+        val LAST_SEEN_PHOTO_AT = longPreferencesKey("last_seen_photo_at")
 
         // Demo state
         val DEMO_MY_FREE = booleanPreferencesKey("demo_my_free")
@@ -146,6 +169,8 @@ class CloseByPreferences(private val context: Context) {
         val DEMO_LATTE_COMMENT_AUTHOR = stringPreferencesKey("demo_latte_comment_author")
         val DEMO_LATTE_COMMENT_ROLE = stringPreferencesKey("demo_latte_comment_role")
         val DEMO_LATTE_COMMENT_UPDATED = longPreferencesKey("demo_latte_comment_updated")
+        val DEMO_MOODS_JSON = stringPreferencesKey("demo_moods_json")
+        val DEMO_PHOTOS_JSON = stringPreferencesKey("demo_photos_json")
         val DEMO_MILESTONES_JSON = stringPreferencesKey("demo_milestones_json")
 
         // Widget snapshot (shared between Demo & Firebase live sync)
@@ -177,7 +202,17 @@ class CloseByPreferences(private val context: Context) {
             relationshipStartEpochDay = p[Keys.START_EPOCH_DAY] ?: defaultStart,
             lastLowBatteryAlertMillis = p[Keys.LAST_LOW_BAT_ALERT] ?: 0L,
             lastSeenEventId = p[Keys.LAST_EVENT_ID] ?: "",
-            lastMilestoneAlertKey = p[Keys.LAST_MILESTONE_ALERT] ?: ""
+            lastMilestoneAlertKey = p[Keys.LAST_MILESTONE_ALERT] ?: "",
+            actionBaselineSeeded = p[Keys.ACTION_BASELINE_SEEDED] ?: false,
+            lastSeenFridgeAt = p[Keys.LAST_SEEN_FRIDGE_AT] ?: 0L,
+            lastSeenLattePhotoAt = p[Keys.LAST_SEEN_LATTE_PHOTO_AT] ?: 0L,
+            lastSeenLatteCommentAt = p[Keys.LAST_SEEN_LATTE_COMMENT_AT] ?: 0L,
+            lastSeenPartnerFree = p[Keys.LAST_SEEN_PARTNER_FREE] ?: -1,
+            lastSeenLighting = p[Keys.LAST_SEEN_LIGHTING] ?: "",
+            lastSeenMilestoneIds = (p[Keys.LAST_SEEN_MILESTONE_IDS] ?: "")
+                .split(",").filter { it.isNotBlank() }.toSet(),
+            lastSeenMoodAt = p[Keys.LAST_SEEN_MOOD_AT] ?: 0L,
+            lastSeenPhotoAt = p[Keys.LAST_SEEN_PHOTO_AT] ?: 0L
         )
     }
 
@@ -216,6 +251,8 @@ class CloseByPreferences(private val context: Context) {
                 commentAuthorRole = parseRole(p[Keys.DEMO_LATTE_COMMENT_ROLE], PartnerRole.BOY),
                 commentUpdatedAtMillis = p[Keys.DEMO_LATTE_COMMENT_UPDATED] ?: 0L
             ),
+            moods = decodeMoods(p[Keys.DEMO_MOODS_JSON]),
+            roomPhotos = decodeRoomPhotos(p[Keys.DEMO_PHOTOS_JSON]),
             milestones = decodeMilestones(p[Keys.DEMO_MILESTONES_JSON])
         )
     }
@@ -295,6 +332,15 @@ class CloseByPreferences(private val context: Context) {
         }
     }
 
+    suspend fun clearPairing() {
+        context.closeByDataStore.edit { p ->
+            p[Keys.COUPLE_ID] = ""
+            p[Keys.PAIRING_CODE] = ""
+            p[Keys.DEMO_MODE] = true
+            p[Keys.ACTION_BASELINE_SEEDED] = false
+        }
+    }
+
     suspend fun setDemoModeForced(forced: Boolean) {
         context.closeByDataStore.edit { it[Keys.DEMO_MODE] = forced }
     }
@@ -309,6 +355,63 @@ class CloseByPreferences(private val context: Context) {
 
     suspend fun markMilestoneAlertSent(key: String) {
         context.closeByDataStore.edit { it[Keys.LAST_MILESTONE_ALERT] = key }
+    }
+
+    suspend fun saveActionBaseline(
+        eventId: String,
+        fridgeAt: Long,
+        lattePhotoAt: Long,
+        latteCommentAt: Long,
+        partnerFree: Int,
+        lighting: String,
+        milestoneIds: Set<String>,
+        moodAt: Long,
+        photoAt: Long
+    ) {
+        context.closeByDataStore.edit { p ->
+            p[Keys.ACTION_BASELINE_SEEDED] = true
+            p[Keys.LAST_EVENT_ID] = eventId
+            p[Keys.LAST_SEEN_FRIDGE_AT] = fridgeAt
+            p[Keys.LAST_SEEN_LATTE_PHOTO_AT] = lattePhotoAt
+            p[Keys.LAST_SEEN_LATTE_COMMENT_AT] = latteCommentAt
+            p[Keys.LAST_SEEN_PARTNER_FREE] = partnerFree
+            p[Keys.LAST_SEEN_LIGHTING] = lighting
+            p[Keys.LAST_SEEN_MILESTONE_IDS] = milestoneIds.joinToString(",")
+            p[Keys.LAST_SEEN_MOOD_AT] = moodAt
+            p[Keys.LAST_SEEN_PHOTO_AT] = photoAt
+        }
+    }
+
+    suspend fun markMoodSeen(ts: Long) {
+        context.closeByDataStore.edit { it[Keys.LAST_SEEN_MOOD_AT] = ts }
+    }
+
+    suspend fun markPhotoSeen(ts: Long) {
+        context.closeByDataStore.edit { it[Keys.LAST_SEEN_PHOTO_AT] = ts }
+    }
+
+    suspend fun markFridgeSeen(ts: Long) {
+        context.closeByDataStore.edit { it[Keys.LAST_SEEN_FRIDGE_AT] = ts }
+    }
+
+    suspend fun markLattePhotoSeen(ts: Long) {
+        context.closeByDataStore.edit { it[Keys.LAST_SEEN_LATTE_PHOTO_AT] = ts }
+    }
+
+    suspend fun markLatteCommentSeen(ts: Long) {
+        context.closeByDataStore.edit { it[Keys.LAST_SEEN_LATTE_COMMENT_AT] = ts }
+    }
+
+    suspend fun markPartnerFreeSeen(stateInt: Int) {
+        context.closeByDataStore.edit { it[Keys.LAST_SEEN_PARTNER_FREE] = stateInt }
+    }
+
+    suspend fun markLightingSeen(mode: String) {
+        context.closeByDataStore.edit { it[Keys.LAST_SEEN_LIGHTING] = mode }
+    }
+
+    suspend fun markMilestoneIdsSeen(ids: Set<String>) {
+        context.closeByDataStore.edit { it[Keys.LAST_SEEN_MILESTONE_IDS] = ids.joinToString(",") }
     }
 
     suspend fun updateDemoMyStatus(isFree: Boolean, busyActivity: BusyActivity) {
@@ -372,6 +475,121 @@ class CloseByPreferences(private val context: Context) {
         context.closeByDataStore.edit { p ->
             p[Keys.DEMO_MILESTONES_JSON] = encodeMilestones(milestones)
         }
+    }
+
+    suspend fun upsertDemoMood(entry: MoodEntry) {
+        val current = demoFlow.first().moods.toMutableList()
+        current.removeAll { it.dateKey == entry.dateKey && it.uid == entry.uid }
+        current.add(entry)
+        context.closeByDataStore.edit { p ->
+            p[Keys.DEMO_MOODS_JSON] = encodeMoods(current)
+        }
+    }
+
+    suspend fun upsertDemoRoomPhoto(photo: RoomPhoto) {
+        val current = demoFlow.first().roomPhotos.toMutableMap()
+        current[photo.slotId] = photo
+        context.closeByDataStore.edit { p ->
+            p[Keys.DEMO_PHOTOS_JSON] = encodeRoomPhotos(current)
+        }
+    }
+
+    private fun encodeMoods(moods: List<MoodEntry>): String {
+        val arr = JSONArray()
+        moods.forEach { m ->
+            arr.put(
+                JSONObject()
+                    .put("dateKey", m.dateKey)
+                    .put("uid", m.uid)
+                    .put("authorName", m.authorName)
+                    .put("authorRole", m.authorRole.name)
+                    .put("mood", m.mood.name)
+                    .put("reason", m.reason)
+                    .put("updatedAtMillis", m.updatedAtMillis)
+                    .put("imageBase64", m.allImages.firstOrNull() ?: "")
+                    .put("imagesBase64", JSONArray().apply { m.allImages.take(4).forEach { put(it) } })
+            )
+        }
+        return arr.toString()
+    }
+
+    private fun decodeMoods(raw: String?): List<MoodEntry> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val moodName = o.optString("mood")
+                    val legacyImg = o.optString("imageBase64", "")
+                    val imgsArr = o.optJSONArray("imagesBase64")
+                    val imgsList = if (imgsArr != null && imgsArr.length() > 0) {
+                        buildList {
+                            for (j in 0 until imgsArr.length()) {
+                                val s = imgsArr.optString(j, "")
+                                if (s.isNotBlank()) add(s)
+                            }
+                        }
+                    } else if (legacyImg.isNotBlank()) {
+                        listOf(legacyImg)
+                    } else {
+                        emptyList()
+                    }
+                    add(
+                        MoodEntry(
+                            dateKey = o.optString("dateKey"),
+                            uid = o.optString("uid"),
+                            authorName = o.optString("authorName"),
+                            authorRole = parseRole(o.optString("authorRole"), PartnerRole.GIRL),
+                            mood = MoodType.entries.firstOrNull { it.name == moodName } ?: MoodType.COZY,
+                            reason = o.optString("reason"),
+                            updatedAtMillis = o.optLong("updatedAtMillis", 0L),
+                            imageBase64 = legacyImg,
+                            imagesBase64 = imgsList
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun encodeRoomPhotos(photos: Map<String, RoomPhoto>): String {
+        val root = JSONObject()
+        photos.forEach { (slotId, p) ->
+            root.put(
+                slotId,
+                JSONObject()
+                    .put("slotId", p.slotId)
+                    .put("imageBase64", p.imageBase64)
+                    .put("caption", p.caption)
+                    .put("authorName", p.authorName)
+                    .put("authorRole", p.authorRole.name)
+                    .put("updatedAtMillis", p.updatedAtMillis)
+            )
+        }
+        return root.toString()
+    }
+
+    private fun decodeRoomPhotos(raw: String?): Map<String, RoomPhoto> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            val root = JSONObject(raw)
+            val map = mutableMapOf<String, RoomPhoto>()
+            val keys = root.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val o = root.getJSONObject(k)
+                map[k] = RoomPhoto(
+                    slotId = o.optString("slotId", k),
+                    imageBase64 = o.optString("imageBase64"),
+                    caption = o.optString("caption"),
+                    authorName = o.optString("authorName"),
+                    authorRole = parseRole(o.optString("authorRole"), PartnerRole.GIRL),
+                    updatedAtMillis = o.optLong("updatedAtMillis", 0L)
+                )
+            }
+            map
+        }.getOrDefault(emptyMap())
     }
 
     private fun parseRole(raw: String?, fallback: PartnerRole): PartnerRole {

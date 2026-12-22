@@ -23,7 +23,7 @@
     ],
     "headers": [
       {
-        "source": "/updates/version.json",
+        "source": "/updates/*.json",
         "headers": [
           {
             "key": "Cache-Control",

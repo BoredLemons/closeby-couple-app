@@ -17,8 +17,8 @@ android {
         applicationId = "boredlemon.couple_app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.1.1"
+        versionCode = 5
+        versionName = "2.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("Boolean", "HAS_FIREBASE_CONFIG", hasGoogleServicesJson.toString())

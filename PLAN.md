@@ -59,10 +59,14 @@
   - Wandering Plush Pet states and animations.
 - **Phase 3 (Do Later — Quality of Life / OTA Updates):**
   - **Live In-App Self-Updating (No Reinstall Hassle):** Host a tiny `version.json` + signed APK on GitHub Releases or Firebase Hosting (Spark $0/month). On app launch, compare `BuildConfig.VERSION_CODE` against `version.json`; when a newer build is available, show a cozy clay "Update Available" banner that downloads the APK via `DownloadManager` and launches Android's package installer via `FileProvider` + `REQUEST_INSTALL_PACKAGES` so updates install in-place without manual file transfer.
-- **Future Backlog (Do Later — Interactive Room Upgrades):**
-  - **Photo Album Interactable Object:** Add a cozy tactile felt/leather photo album on the living room table/shelf that opens a gallery displaying all uploaded couple photos (Polaroids, latte art snaps, shelf frames).
-  - **Vintage Mini-Fridge Redesign:** Replace the current plain left cabinet/fridge with an actual chunky pastel vintage rounded mini-fridge (chrome/clay handle, magnetic pins, soft door bevel) matching the 3D felt-and-clay miniature style.
-  - **Uploadable Shelf Picture Frame:** Make the picture frame beside the retro camera on the wall shelf interactable so either partner can upload and swap a shared photo from their device.
+- **Future Backlog (Subject to `/grill-me` Before Building):**
+  - **Albums:** Browse all previously uploaded photos grouped by area (`Polaroids`, `Picture Frame`, `Today's Pour`, `Mood Calendar`) with delete support.
+  - **Pic Drop:** Quick-drop shared space for pictures, hand-drawn sketches, or short text notes.
+  - **Widgets (1×1 & 1×2):** Compact home screen widgets for Pic Drop, Days Together, Location, and Status.
+  - **Draw & Guess:** Pick a theme + hints, post a drawing, and partner gets up to 3 guesses (pass/fail).
+  - **Couple Quiz:** Answer and compare playful couple questions together.
+  - **Vintage Mini-Fridge Redesign:** Replace the current plain left cabinet/fridge with an actual chunky pastel vintage rounded mini-fridge matching the 3D felt-and-clay miniature style.
+  - *(Completed from earlier backlog: Photo-uploadable Shelf Picture Frame beside camera, Mood Calendar + multi-photo journal, Replaceable Polaroids.)*
 - **Completed Diorama Assets:**
   - Cozy living room **with a window** (Day sky + starry twilight Night sky).
   - Default **rug-bonding** scene (boy sitting on rug leaning against couch holding a mug; girl lying on her stomach on rug with pillow & laptop).

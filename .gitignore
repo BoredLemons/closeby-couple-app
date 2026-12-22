@@ -1,6 +1,6 @@
 # Secrets & Firebase client config
 android/local.properties
-android/app/google-services.json
+**/google-services*.json
 *.jks
 *.keystore
 

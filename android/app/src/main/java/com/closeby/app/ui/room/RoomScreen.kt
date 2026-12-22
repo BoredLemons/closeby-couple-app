@@ -49,12 +49,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -65,6 +73,7 @@ import com.closeby.app.data.model.BusyActivity
 import com.closeby.app.data.model.CoupleRoomState
 import com.closeby.app.data.model.LightingMode
 import com.closeby.app.data.model.PartnerRole
+import com.closeby.app.data.model.PhotoSlot
 import com.closeby.app.data.model.ReactionType
 import com.closeby.app.ui.BubbleFeedback
 import com.closeby.app.ui.PokeActionState
@@ -89,6 +98,9 @@ fun RoomScreen(
     onOpenMilestones: () -> Unit,
     onOpenMap: () -> Unit,
     onOpenFridge: () -> Unit,
+    onOpenCalendar: () -> Unit,
+    onOpenPolaroids: () -> Unit,
+    onOpenShelfFrame: () -> Unit,
     onOpenLatteArtPhoto: () -> Unit,
     onOpenLatteArtNote: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -200,7 +212,47 @@ fun RoomScreen(
                     )
                 }
 
-                // Wall Calendar (Phase 2)
+                val photoNightFilter = if (isNight) {
+                    ColorFilter.tint(Color(0xFF9E866D), BlendMode.Multiply)
+                } else null
+
+                // Shelf Picture Frame beside camera — pixel-aligned inner photo window + Night Mode shading
+                val shelfPhoto = state.roomPhotos[PhotoSlot.SHELF_FRAME.id]
+                val shelfBmp = remember(shelfPhoto?.imageBase64) {
+                    shelfPhoto?.imageBase64?.let { decodeRoomPhotoBitmap(it) }
+                }
+                if (shelfBmp != null) {
+                    Box(
+                        modifier = Modifier
+                            .offset(x = roomWidth * 0.139f, y = roomHeight * 0.228f)
+                            .size(width = roomWidth * 0.023f, height = roomHeight * 0.047f)
+                            .zIndex(1f)
+                            .clip(RoundedCornerShape(1.5.dp))
+                    ) {
+                        Image(
+                            bitmap = shelfBmp,
+                            contentDescription = "Shelf frame photo",
+                            contentScale = ContentScale.Crop,
+                            colorFilter = photoNightFilter,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        if (isNight) {
+                            Box(modifier = Modifier.fillMaxSize().background(Color(0x3820140B)))
+                        }
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .offset(x = roomWidth * 0.130f, y = roomHeight * 0.208f)
+                        .size(width = roomWidth * 0.042f, height = roomHeight * 0.085f)
+                        .zIndex(2f)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { onOpenShelfFrame() }
+                )
+
+                // Wall Calendar (Phase 2 — Mood & Photo Journal!)
                 Box(
                     modifier = Modifier
                         .offset(x = roomWidth * 0.205f, y = roomHeight * 0.15f)
@@ -208,18 +260,67 @@ fun RoomScreen(
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
-                        ) { onComingSoon("Mood Calendar arrives in Phase 2!") }
+                        ) { onOpenCalendar() }
                 )
 
-                // 3 Polaroids (Phase 2)
+                // 3 Replaceable Polaroids — pixel-aligned inner photo windows + Night Mode shading
+                val p1 = remember(state.roomPhotos[PhotoSlot.POLAROID_1.id]?.imageBase64) {
+                    state.roomPhotos[PhotoSlot.POLAROID_1.id]?.imageBase64?.let { decodeRoomPhotoBitmap(it) }
+                }
+                val p2 = remember(state.roomPhotos[PhotoSlot.POLAROID_2.id]?.imageBase64) {
+                    state.roomPhotos[PhotoSlot.POLAROID_2.id]?.imageBase64?.let { decodeRoomPhotoBitmap(it) }
+                }
+                val p3 = remember(state.roomPhotos[PhotoSlot.POLAROID_3.id]?.imageBase64) {
+                    state.roomPhotos[PhotoSlot.POLAROID_3.id]?.imageBase64?.let { decodeRoomPhotoBitmap(it) }
+                }
+                val polaroidSlots = listOf(
+                    Triple(p1, 0.3085f to 0.2635f, (0.0320f to 0.0600f) to -1.8f),
+                    Triple(p2, 0.3540f to 0.2715f, (0.0325f to 0.0600f) to 1.6f),
+                    Triple(p3, 0.3970f to 0.2630f, (0.0305f to 0.0570f) to -0.8f)
+                )
+                polaroidSlots.forEach { (bmp, pos, sizeTilt) ->
+                    if (bmp != null) {
+                        val (xFrac, yFrac) = pos
+                        val (sizePair, tilt) = sizeTilt
+                        val (wFrac, hFrac) = sizePair
+                        Box(
+                            modifier = Modifier
+                                .offset(x = roomWidth * xFrac, y = roomHeight * yFrac)
+                                .size(width = roomWidth * wFrac, height = roomHeight * hFrac)
+                                .zIndex(1f)
+                                .graphicsLayer { rotationZ = tilt }
+                                .clip(RoundedCornerShape(1.dp))
+                        ) {
+                            Image(
+                                bitmap = bmp,
+                                contentDescription = "Wall polaroid",
+                                contentScale = ContentScale.Crop,
+                                colorFilter = photoNightFilter,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            if (isNight) {
+                                Box(modifier = Modifier.fillMaxSize().background(Color(0x3820140B)))
+                            }
+                            // Wooden clothespin tip resting on top of the photo edge
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .size(width = roomWidth * 0.0046f, height = roomHeight * 0.011f)
+                                    .clip(RoundedCornerShape(bottomStart = 2.dp, bottomEnd = 2.dp))
+                                    .background(if (isNight) Color(0xFF7B6048) else Color(0xFFC59F7A))
+                            )
+                        }
+                    }
+                }
                 Box(
                     modifier = Modifier
-                        .offset(x = roomWidth * 0.295f, y = roomHeight * 0.16f)
-                        .size(width = roomWidth * 0.155f, height = roomHeight * 0.18f)
+                        .offset(x = roomWidth * 0.298f, y = roomHeight * 0.235f)
+                        .size(width = roomWidth * 0.138f, height = roomHeight * 0.125f)
+                        .zIndex(2f)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
-                        ) { onComingSoon("Replaceable Polaroids arrive in Phase 2!") }
+                        ) { onOpenPolaroids() }
                 )
 
                 // Cozy Window (toggles Day/Night sky!)
@@ -279,29 +380,39 @@ fun RoomScreen(
                         ) { onOpenLatteArtPhoto() }
                 )
 
-                // Coffee Shop Wing — Window 2: 3D Clay Feedback Note beside mug (opens LatteArtCommentDialog!)
+                // Coffee Shop Wing — Window 2: Comment rendered directly on the yellow note card in the clip holder
+                if (state.latteArt.commentText.isNotBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .offset(x = roomWidth * 0.9352f, y = roomHeight * 0.5900f)
+                            .size(width = roomWidth * 0.0344f, height = roomHeight * 0.0509f)
+                            .zIndex(2f)
+                            .graphicsLayer { rotationZ = 5.7f }
+                            .padding(start = 3.dp, end = 3.dp, top = 3.dp, bottom = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = state.latteArt.commentText,
+                            color = if (isNight) Color(0xFF42301E) else Color(0xFF533E28),
+                            fontSize = 7.sp,
+                            lineHeight = 8.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
                 Box(
                     modifier = Modifier
-                        .offset(x = roomWidth * 0.924f, y = roomHeight * 0.555f)
-                        .size(width = roomWidth * 0.072f, height = roomHeight * 0.155f)
+                        .offset(x = roomWidth * 0.924f, y = roomHeight * 0.570f)
+                        .size(width = roomWidth * 0.068f, height = roomHeight * 0.145f)
                         .zIndex(3f)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
                         ) { onOpenLatteArtNote() }
-                ) {
-                    if (state.latteArt.commentText.isNotBlank()) {
-                        ClayFloatingNote(
-                            text = state.latteArt.commentText,
-                            tiltDegrees = 2.8f,
-                            onClick = onOpenLatteArtNote,
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .offset(y = (-28).dp)
-                                .width(92.dp)
-                        )
-                    }
-                }
+                )
 
                 // Invisible tap hotspot + menu/bubble anchor for BOY
                 val targetW = roomWidth * 0.118f
@@ -634,12 +745,23 @@ private fun CatHotspot(
     onTap: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = CloseByTheme.colors
+    val haptics = LocalHapticFeedback.current
     val heart = remember { Animatable(0f) }
+    var tapCount by remember { mutableStateOf(0) }
+    var showPurr by remember { mutableStateOf(false) }
+    val purrLines = remember {
+        listOf("Purr~ 🐾", "*head bonk* 🧡", "Mrrrow! 💕", "*happy kneading* ✨")
+    }
 
     LaunchedEffect(burstId) {
         if (burstId > 0L) {
+            tapCount++
+            showPurr = true
             heart.snapTo(0f)
-            heart.animateTo(1f, tween(950))
+            heart.animateTo(1f, tween(1100))
+            delay(1400)
+            showPurr = false
         }
     }
 
@@ -647,18 +769,48 @@ private fun CatHotspot(
         modifier = modifier.clickable(
             interactionSource = remember { MutableInteractionSource() },
             indication = null,
-            onClick = onTap
+            onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onTap()
+            }
         ),
         contentAlignment = Alignment.TopCenter
     ) {
         if (heart.value in 0.01f..0.99f) {
+            val alpha = 1f - heart.value
+            val dy = -44f * heart.value
             Text(
                 text = "💕",
                 fontSize = 18.sp,
                 modifier = Modifier
-                    .offset { IntOffset(0, (-34f * heart.value).roundToInt()) }
-                    .alpha(1f - heart.value)
+                    .offset { IntOffset(-14, dy.roundToInt()) }
+                    .alpha(alpha)
             )
+            Text(
+                text = "✨",
+                fontSize = 14.sp,
+                modifier = Modifier
+                    .offset { IntOffset(16, (dy * 0.8f).roundToInt()) }
+                    .alpha(alpha)
+            )
+        }
+
+        AnimatedVisibility(
+            visible = showPurr,
+            enter = fadeIn() + scaleIn(spring(dampingRatio = Spring.DampingRatioMediumBouncy)),
+            exit = fadeOut() + scaleOut(),
+            modifier = Modifier.offset(y = (-24).dp)
+        ) {
+            ClayPill(borderColor = colors.butterDeep, containerColor = colors.butter) {
+                Text(
+                    text = purrLines[tapCount % purrLines.size],
+                    color = Color(0xFF4A3928),
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
         }
     }
 }

@@ -11,6 +11,7 @@ import androidx.work.WorkerParameters
 import com.closeby.app.data.local.CloseByPreferences
 import com.closeby.app.data.repo.CloseByRepository
 import com.closeby.app.notifications.CloseByNotifications
+import com.closeby.app.notifications.PartnerActionNotifier
 import com.closeby.app.util.DateUtils
 import com.closeby.app.widget.WidgetUpdater
 import kotlinx.coroutines.flow.first
@@ -28,6 +29,13 @@ class SyncWorker(
             val state = repo.refreshMyTelemetry()
             val settings = prefs.settingsFlow.first()
             val now = System.currentTimeMillis()
+
+            PartnerActionNotifier.processStateChanges(
+                applicationContext,
+                prefs,
+                state,
+                isAppInForeground = false
+            )
 
             // Low-battery alert (<= 20%, debounced 2 hours)
             val partnerBat = state.partner.batteryLevel

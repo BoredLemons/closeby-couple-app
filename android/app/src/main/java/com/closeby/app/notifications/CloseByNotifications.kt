@@ -19,10 +19,20 @@ object CloseByNotifications {
     const val CHANNEL_LOW_BATTERY = "alerts_low_battery"
     const val CHANNEL_REACTIONS = "alerts_reactions"
     const val CHANNEL_MILESTONES = "alerts_milestones"
+    const val CHANNEL_ROOM_UPDATES = "alerts_room_updates"
 
     private const val ID_LOW_BATTERY = 1001
-    private const val ID_REACTION = 1002
+    private const val ID_POKE = 1002
     private const val ID_MILESTONE = 1003
+    private const val ID_HEART = 1004
+    private const val ID_FRIDGE_NOTE = 1005
+    private const val ID_LATTE_PHOTO = 1006
+    private const val ID_LATTE_COMMENT = 1007
+    private const val ID_PARTNER_STATUS = 1008
+    private const val ID_LIGHTING = 1009
+    private const val ID_MILESTONE_ADDED = 1010
+    private const val ID_MOOD = 1011
+    private const val ID_PHOTO = 1012
 
     fun createChannels(context: Context) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -40,14 +50,21 @@ object CloseByNotifications {
         ).apply {
             description = "Alerts when your partner sends a poke or heart in the living room."
         }
+        val roomUpdates = NotificationChannel(
+            CHANNEL_ROOM_UPDATES,
+            "Room & Activity Updates",
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply {
+            description = "Alerts for fridge notes, latte art, café notes, status, and lighting changes."
+        }
         val milestones = NotificationChannel(
             CHANNEL_MILESTONES,
             "Anniversary & Milestones",
             NotificationManager.IMPORTANCE_DEFAULT
         ).apply {
-            description = "Gentle reminders for upcoming couple milestones."
+            description = "Reminders and updates for couple milestones."
         }
-        manager.createNotificationChannels(listOf(lowBattery, reactions, milestones))
+        manager.createNotificationChannels(listOf(lowBattery, reactions, roomUpdates, milestones))
     }
 
     fun hasPostPermission(context: Context): Boolean {
@@ -62,45 +79,136 @@ object CloseByNotifications {
     }
 
     fun showLowBatteryAlert(context: Context, partnerName: String, batteryPct: Int) {
-        if (!hasPostPermission(context)) return
-        val intent = openTabIntent(context, AppTab.LOCATION)
-        val notification = NotificationCompat.Builder(context, CHANNEL_LOW_BATTERY)
-            .setSmallIcon(R.drawable.ic_launcher_clay)
-            .setContentTitle("Low Battery • $partnerName ($batteryPct%)")
-            .setContentText("$partnerName's phone is running low. Remind them to plug in!")
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setAutoCancel(true)
-            .setContentIntent(intent)
-            .build()
-        NotificationManagerCompat.from(context).notify(ID_LOW_BATTERY, notification)
+        notify(
+            context, CHANNEL_LOW_BATTERY, ID_LOW_BATTERY,
+            "Low Battery • $partnerName ($batteryPct%)",
+            "$partnerName's phone is running low. Remind them to plug in!",
+            AppTab.LOCATION, NotificationCompat.PRIORITY_HIGH
+        )
+    }
+
+    fun showPokeAlert(context: Context, fromName: String) {
+        notify(
+            context, CHANNEL_REACTIONS, ID_POKE,
+            "Poke from $fromName 👉",
+            "$fromName poked you in the living room!",
+            AppTab.ROOM, NotificationCompat.PRIORITY_HIGH
+        )
+    }
+
+    fun showHeartAlert(context: Context, fromName: String) {
+        notify(
+            context, CHANNEL_REACTIONS, ID_HEART,
+            "Heart from $fromName 💖",
+            "$fromName sent you a heart!",
+            AppTab.ROOM, NotificationCompat.PRIORITY_HIGH
+        )
     }
 
     fun showReactionAlert(context: Context, title: String, body: String) {
-        if (!hasPostPermission(context)) return
-        val intent = openTabIntent(context, AppTab.ROOM)
-        val notification = NotificationCompat.Builder(context, CHANNEL_REACTIONS)
-            .setSmallIcon(R.drawable.ic_launcher_clay)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setAutoCancel(true)
-            .setContentIntent(intent)
-            .build()
-        NotificationManagerCompat.from(context).notify(ID_REACTION, notification)
+        notify(context, CHANNEL_REACTIONS, ID_POKE, title, body, AppTab.ROOM, NotificationCompat.PRIORITY_HIGH)
+    }
+
+    fun showFridgeNoteAlert(context: Context, authorName: String, preview: String) {
+        notify(
+            context, CHANNEL_ROOM_UPDATES, ID_FRIDGE_NOTE,
+            "New Fridge Note • $authorName 📝",
+            preview.take(120),
+            AppTab.ROOM, NotificationCompat.PRIORITY_DEFAULT
+        )
+    }
+
+    fun showLatteArtPhotoAlert(context: Context, authorName: String, caption: String) {
+        notify(
+            context, CHANNEL_ROOM_UPDATES, ID_LATTE_PHOTO,
+            "Today's Pour • $authorName ☕",
+            caption.ifBlank { "Fresh pour is waiting on the café counter!" }.take(120),
+            AppTab.ROOM, NotificationCompat.PRIORITY_DEFAULT
+        )
+    }
+
+    fun showMoodLoggedAlert(context: Context, authorName: String, emoji: String, moodLabel: String, reason: String) {
+        val body = if (reason.isNotBlank()) "$emoji $moodLabel — $reason" else "$emoji Feeling $moodLabel today"
+        notify(
+            context, CHANNEL_ROOM_UPDATES, ID_MOOD,
+            "$authorName updated their mood",
+            body.take(140),
+            AppTab.ROOM, NotificationCompat.PRIORITY_DEFAULT
+        )
+    }
+
+    fun showRoomPhotoAlert(context: Context, authorName: String, slotLabel: String) {
+        notify(
+            context, CHANNEL_ROOM_UPDATES, ID_PHOTO,
+            "New Photo • $slotLabel 🖼️",
+            "$authorName updated $slotLabel in your room!",
+            AppTab.ROOM, NotificationCompat.PRIORITY_DEFAULT
+        )
+    }
+
+    fun showLatteArtCommentAlert(context: Context, authorName: String, comment: String) {
+        notify(
+            context, CHANNEL_ROOM_UPDATES, ID_LATTE_COMMENT,
+            "Café Note • $authorName 💛",
+            comment.take(120),
+            AppTab.ROOM, NotificationCompat.PRIORITY_DEFAULT
+        )
+    }
+
+    fun showPartnerStatusAlert(context: Context, partnerName: String, isFree: Boolean) {
+        val body = if (isFree) "$partnerName is free to hang out! ✨" else "$partnerName switched to Work."
+        notify(
+            context, CHANNEL_ROOM_UPDATES, ID_PARTNER_STATUS,
+            "$partnerName is ${if (isFree) "Free" else "Working"}",
+            body,
+            AppTab.ROOM, NotificationCompat.PRIORITY_DEFAULT
+        )
+    }
+
+    fun showLightingChangedAlert(context: Context, isNight: Boolean) {
+        val label = if (isNight) "Night Mode 🌙" else "Day Mode ☀️"
+        notify(
+            context, CHANNEL_ROOM_UPDATES, ID_LIGHTING,
+            "Room switched to $label",
+            "Your shared room lighting was updated.",
+            AppTab.ROOM, NotificationCompat.PRIORITY_DEFAULT
+        )
+    }
+
+    fun showMilestoneAddedAlert(context: Context, title: String) {
+        notify(
+            context, CHANNEL_MILESTONES, ID_MILESTONE_ADDED,
+            "New Milestone Added ✨",
+            title.take(100),
+            AppTab.US, NotificationCompat.PRIORITY_DEFAULT
+        )
     }
 
     fun showMilestoneReminder(context: Context, title: String, body: String) {
+        notify(context, CHANNEL_MILESTONES, ID_MILESTONE, title, body, AppTab.US, NotificationCompat.PRIORITY_DEFAULT)
+    }
+
+    private fun notify(
+        context: Context,
+        channelId: String,
+        notificationId: Int,
+        title: String,
+        body: String,
+        tab: AppTab,
+        priority: Int
+    ) {
         if (!hasPostPermission(context)) return
-        val intent = openTabIntent(context, AppTab.US)
-        val notification = NotificationCompat.Builder(context, CHANNEL_MILESTONES)
+        val intent = openTabIntent(context, tab)
+        val notification = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_launcher_clay)
             .setContentTitle(title)
             .setContentText(body)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(priority)
             .setAutoCancel(true)
             .setContentIntent(intent)
             .build()
-        NotificationManagerCompat.from(context).notify(ID_MILESTONE, notification)
+        NotificationManagerCompat.from(context).notify(notificationId, notification)
     }
 
     private fun openTabIntent(context: Context, tab: AppTab): PendingIntent {

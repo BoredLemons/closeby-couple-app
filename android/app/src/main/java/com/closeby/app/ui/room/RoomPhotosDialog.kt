@@ -1,0 +1,362 @@
+package com.closeby.app.ui.room
+
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.util.Base64
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.closeby.app.data.model.CoupleRoomState
+import com.closeby.app.data.model.PhotoSlot
+import com.closeby.app.data.model.RoomPhoto
+import com.closeby.app.ui.theme.ClayCard
+import com.closeby.app.ui.theme.ClayPrimaryButton
+import com.closeby.app.ui.theme.CloseByTheme
+import com.closeby.app.util.DateUtils
+
+/**
+ * Helper to decode a Base64 JPEG into Compose ImageBitmap safely.
+ */
+fun decodeRoomPhotoBitmap(base64: String): ImageBitmap? {
+    if (base64.isBlank()) return null
+    return runCatching {
+        val bytes = Base64.decode(base64, Base64.DEFAULT)
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+    }.getOrNull()
+}
+
+/**
+ * Phase 2 Replaceable Wall Polaroids Gallery (all 3 twine slots).
+ * Uses the matte-clay 4:3 cropper before uploading.
+ */
+@Composable
+fun PolaroidsGalleryDialog(
+    state: CoupleRoomState,
+    onDismiss: () -> Unit,
+    onUploadPhoto: (PhotoSlot, ByteArray, String) -> Unit,
+    onSaveCaption: (PhotoSlot, String) -> Unit
+) {
+    val colors = CloseByTheme.colors
+    val slots = remember {
+        listOf(PhotoSlot.POLAROID_1, PhotoSlot.POLAROID_2, PhotoSlot.POLAROID_3)
+    }
+    var pendingSlot by remember { mutableStateOf<PhotoSlot?>(null) }
+    var pendingUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingCaption by remember { mutableStateOf("") }
+
+    val picker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null && pendingSlot != null) {
+            pendingUri = uri
+        }
+    }
+
+    if (pendingUri != null && pendingSlot != null) {
+        val slot = pendingSlot!!
+        ClayImageCropDialog(
+            imageUri = pendingUri!!,
+            title = "Crop ${slot.label}",
+            confirmLabel = "Crop & Pin",
+            onDismiss = {
+                pendingUri = null
+                pendingSlot = null
+            },
+            onConfirmCroppedJpeg = { bytes ->
+                onUploadPhoto(slot, bytes, pendingCaption)
+                pendingUri = null
+                pendingSlot = null
+            }
+        )
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        ClayCard(
+            stitched = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 22.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = "Wall Polaroids",
+                            color = colors.text,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Black
+                        )
+                        Text(
+                            text = "Replace any of your 3 shared memories",
+                            color = colors.subtext,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Close", tint = colors.text)
+                    }
+                }
+
+                slots.forEachIndexed { idx, slot ->
+                    val photo = state.roomPhotos[slot.id] ?: RoomPhoto(slotId = slot.id)
+                    val tilt = when (idx) {
+                        0 -> -1.4f
+                        1 -> 1.1f
+                        else -> -0.9f
+                    }
+                    PolaroidSlotCard(
+                        slot = slot,
+                        photo = photo,
+                        tiltDegrees = tilt,
+                        onPickPhoto = { currentCaption ->
+                            pendingSlot = slot
+                            pendingCaption = currentCaption
+                            picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        },
+                        onSaveCaption = { cap -> onSaveCaption(slot, cap) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Phase 2 Shelf Picture Frame dialog (beside the retro camera on the left shelf).
+ */
+@Composable
+fun ShelfFrameDialog(
+    state: CoupleRoomState,
+    onDismiss: () -> Unit,
+    onUploadPhoto: (PhotoSlot, ByteArray, String) -> Unit,
+    onSaveCaption: (PhotoSlot, String) -> Unit
+) {
+    val colors = CloseByTheme.colors
+    val slot = PhotoSlot.SHELF_FRAME
+    val photo = state.roomPhotos[slot.id] ?: RoomPhoto(slotId = slot.id)
+    var pendingUri by remember { mutableStateOf<Uri?>(null) }
+    var captionDraft by remember(photo.caption) { mutableStateOf(photo.caption) }
+
+    val picker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) pendingUri = uri
+    }
+
+    if (pendingUri != null) {
+        ClayImageCropDialog(
+            imageUri = pendingUri!!,
+            title = "Crop Shelf Frame",
+            confirmLabel = "Crop & Frame",
+            onDismiss = { pendingUri = null },
+            onConfirmCroppedJpeg = { bytes ->
+                onUploadPhoto(slot, bytes, captionDraft)
+                pendingUri = null
+            }
+        )
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        ClayCard(stitched = true, modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = "Shelf Picture Frame",
+                            color = colors.text,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Black
+                        )
+                        Text(
+                            text = if (photo.updatedAtMillis > 0L) {
+                                "By ${photo.authorName} • ${DateUtils.formatRelativeTime(photo.updatedAtMillis)}"
+                            } else {
+                                "Add a favorite photo to the shelf!"
+                            },
+                            color = colors.subtext,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Close", tint = colors.text)
+                    }
+                }
+
+                PolaroidSlotCard(
+                    slot = slot,
+                    photo = photo,
+                    tiltDegrees = 0f,
+                    externalCaption = captionDraft,
+                    onExternalCaptionChange = { captionDraft = it },
+                    onPickPhoto = {
+                        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    },
+                    onSaveCaption = { cap -> onSaveCaption(slot, cap) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PolaroidSlotCard(
+    slot: PhotoSlot,
+    photo: RoomPhoto,
+    tiltDegrees: Float,
+    externalCaption: String? = null,
+    onExternalCaptionChange: ((String) -> Unit)? = null,
+    onPickPhoto: (String) -> Unit,
+    onSaveCaption: (String) -> Unit
+) {
+    val colors = CloseByTheme.colors
+    var localCaption by remember(photo.caption) { mutableStateOf(photo.caption) }
+    val caption = externalCaption ?: localCaption
+    val setCaption: (String) -> Unit = { v ->
+        val clipped = v.take(120)
+        if (onExternalCaptionChange != null) onExternalCaptionChange(clipped)
+        else localCaption = clipped
+    }
+    val bmp = remember(photo.imageBase64) { decodeRoomPhotoBitmap(photo.imageBase64) }
+    val canSaveCaption = caption.trim() != photo.caption.trim() && caption.isNotBlank()
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer { rotationZ = tiltDegrees }
+            .shadow(5.dp, RoundedCornerShape(16.dp), ambientColor = Color(0x303A291D))
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (colors.isNight) Color(0xFF42362E) else Color(0xFFFFFDF8))
+            .border(BorderStroke(1.5.dp, colors.border), RoundedCornerShape(16.dp))
+            .padding(10.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(4f / 3f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(colors.surfaceAlt),
+                contentAlignment = Alignment.Center
+            ) {
+                if (bmp != null) {
+                    Image(
+                        bitmap = bmp,
+                        contentDescription = slot.label,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("📷", fontSize = 26.sp)
+                        Text(
+                            text = "${slot.label} — Empty",
+                            color = colors.subtext,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            OutlinedTextField(
+                value = caption,
+                onValueChange = setCaption,
+                placeholder = { Text("Caption for ${slot.label}...") },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = colors.text,
+                    unfocusedTextColor = colors.text,
+                    focusedBorderColor = colors.coral,
+                    unfocusedBorderColor = colors.border
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ClayPrimaryButton(
+                    text = "Save Caption",
+                    enabled = canSaveCaption,
+                    onClick = { onSaveCaption(caption) },
+                    containerColor = colors.surfaceAlt,
+                    borderColor = colors.border,
+                    contentColor = colors.text,
+                    modifier = Modifier.weight(1f)
+                )
+                ClayPrimaryButton(
+                    text = if (bmp != null) "Replace" else "Upload",
+                    onClick = { onPickPhoto(caption) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}

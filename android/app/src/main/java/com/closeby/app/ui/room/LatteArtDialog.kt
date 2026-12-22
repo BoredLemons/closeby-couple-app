@@ -62,13 +62,14 @@ import com.closeby.app.util.DateUtils
 fun LatteArtPhotoDialog(
     state: CoupleRoomState,
     onDismiss: () -> Unit,
-    onUploadLatteArt: (Uri, String) -> Unit,
+    onUploadLatteArtBytes: (ByteArray, String) -> Unit,
     onSaveCaption: (String) -> Unit
 ) {
     val colors = CloseByTheme.colors
     val post = state.latteArt
     val isGirl = state.myRole == PartnerRole.GIRL
     var captionDraft by remember(post.caption) { mutableStateOf(post.caption) }
+    var pendingCropUri by remember { mutableStateOf<Uri?>(null) }
 
     val decodedBitmap = remember(post.imageBase64) {
         if (post.imageBase64.isBlank()) null
@@ -82,8 +83,21 @@ fun LatteArtPhotoDialog(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
-            onUploadLatteArt(uri, captionDraft)
+            pendingCropUri = uri
         }
+    }
+
+    if (pendingCropUri != null) {
+        ClayImageCropDialog(
+            imageUri = pendingCropUri!!,
+            title = "Crop Coffee Photo",
+            confirmLabel = "Crop & Upload",
+            onDismiss = { pendingCropUri = null },
+            onConfirmCroppedJpeg = { bytes ->
+                pendingCropUri = null
+                onUploadLatteArtBytes(bytes, captionDraft)
+            }
+        )
     }
 
     Dialog(onDismissRequest = onDismiss) {
@@ -122,7 +136,7 @@ fun LatteArtPhotoDialog(
                         }
                         Column {
                             Text(
-                                text = "Café Latte Art",
+                                text = "Today's Pour",
                                 color = colors.text,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Black
@@ -233,19 +247,6 @@ fun LatteArtPhotoDialog(
                             modifier = Modifier.weight(1f)
                         )
                     }
-                } else {
-                    ClayPrimaryButton(
-                        text = "Add Photo from Device",
-                        onClick = {
-                            photoPicker.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
-                        },
-                        containerColor = colors.surfaceAlt,
-                        borderColor = colors.border,
-                        contentColor = colors.text,
-                        modifier = Modifier.fillMaxWidth()
-                    )
                 }
             }
         }

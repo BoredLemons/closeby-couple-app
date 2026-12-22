@@ -1,0 +1,145 @@
+package com.closeby.app.notifications
+
+import android.content.Context
+import com.closeby.app.data.local.CloseByPreferences
+import com.closeby.app.data.model.CoupleRoomState
+import com.closeby.app.data.model.LightingMode
+import com.closeby.app.data.model.ReactionType
+import kotlinx.coroutines.flow.first
+
+/**
+ * Shared state-diff notifier used by both foreground `MainViewModel` and
+ * background `SyncWorker` so every unique partner action fires a distinct
+ * notification exactly once (zero startup spam, zero duplicates).
+ */
+object PartnerActionNotifier {
+    @Volatile
+    private var lastLocalLightingChangeMillis: Long = 0L
+
+    fun markLocalLightingToggle() {
+        lastLocalLightingChangeMillis = System.currentTimeMillis()
+    }
+
+    suspend fun processStateChanges(
+        context: Context,
+        prefs: CloseByPreferences,
+        state: CoupleRoomState,
+        isAppInForeground: Boolean
+    ) {
+        val settings = prefs.settingsFlow.first()
+        val milestoneIdsNow = state.milestones.map { it.id }.filter { it.isNotBlank() }.toSet()
+        val latestMood = state.moods.maxByOrNull { it.updatedAtMillis }
+        val latestPhoto = state.roomPhotos.values.maxByOrNull { it.updatedAtMillis }
+
+        // First observation: seed baseline markers silently so we never spam on launch
+        if (!settings.actionBaselineSeeded) {
+            prefs.saveActionBaseline(
+                eventId = state.latestEvent?.id ?: "",
+                fridgeAt = state.fridgeNote.updatedAtMillis,
+                lattePhotoAt = state.latteArt.updatedAtMillis,
+                latteCommentAt = state.latteArt.commentUpdatedAtMillis,
+                partnerFree = if (state.partner.isFree) 1 else 0,
+                lighting = state.lightingMode.name,
+                milestoneIds = milestoneIdsNow,
+                moodAt = latestMood?.updatedAtMillis ?: 0L,
+                photoAt = latestPhoto?.updatedAtMillis ?: 0L
+            )
+            return
+        }
+
+        // 1. Poke / Heart reaction
+        val event = state.latestEvent
+        if (event != null && event.id.isNotBlank() && event.id != settings.lastSeenEventId) {
+            prefs.markEventSeen(event.id)
+            val fromPartner = event.fromUid != state.me.uid && event.fromRole != state.myRole
+            if (fromPartner && !isAppInForeground) {
+                when (event.type) {
+                    ReactionType.POKE -> CloseByNotifications.showPokeAlert(context, event.fromName)
+                    ReactionType.HEART -> CloseByNotifications.showHeartAlert(context, event.fromName)
+                }
+            }
+        }
+
+        // 2. Fridge Note updated by partner
+        if (state.fridgeNote.updatedAtMillis > settings.lastSeenFridgeAt) {
+            prefs.markFridgeSeen(state.fridgeNote.updatedAtMillis)
+            if (state.fridgeNote.authorRole != state.myRole) {
+                CloseByNotifications.showFridgeNoteAlert(context, state.fridgeNote.authorName, state.fridgeNote.text)
+            }
+        }
+
+        // 3. Latte Art photo uploaded by partner
+        if (state.latteArt.updatedAtMillis > settings.lastSeenLattePhotoAt) {
+            prefs.markLattePhotoSeen(state.latteArt.updatedAtMillis)
+            if (state.latteArt.authorRole != state.myRole && state.latteArt.imageBase64.isNotBlank()) {
+                CloseByNotifications.showLatteArtPhotoAlert(context, state.latteArt.authorName, state.latteArt.caption)
+            }
+        }
+
+        // 4. Café Feedback Note updated by partner
+        if (state.latteArt.commentUpdatedAtMillis > settings.lastSeenLatteCommentAt) {
+            prefs.markLatteCommentSeen(state.latteArt.commentUpdatedAtMillis)
+            if (state.latteArt.commentAuthorRole != state.myRole && state.latteArt.commentText.isNotBlank()) {
+                CloseByNotifications.showLatteArtCommentAlert(context, state.latteArt.commentAuthorName, state.latteArt.commentText)
+            }
+        }
+
+        // 5. Partner Free / Working status changed
+        val currentPartnerFreeInt = if (state.partner.isFree) 1 else 0
+        if (settings.lastSeenPartnerFree != -1 && settings.lastSeenPartnerFree != currentPartnerFreeInt) {
+            CloseByNotifications.showPartnerStatusAlert(context, state.partner.name, state.partner.isFree)
+        }
+        if (settings.lastSeenPartnerFree != currentPartnerFreeInt) {
+            prefs.markPartnerFreeSeen(currentPartnerFreeInt)
+        }
+
+        // 6. Shared room Day/Night lighting changed by partner
+        val currentLight = state.lightingMode.name
+        val changedLocallyRecently = System.currentTimeMillis() - lastLocalLightingChangeMillis < 5_000L
+        if (settings.lastSeenLighting.isNotBlank() && settings.lastSeenLighting != currentLight) {
+            if (!changedLocallyRecently) {
+                CloseByNotifications.showLightingChangedAlert(context, state.lightingMode == LightingMode.NIGHT)
+            }
+        }
+        if (settings.lastSeenLighting != currentLight) {
+            prefs.markLightingSeen(currentLight)
+        }
+
+        // 7. New Milestone added
+        val added = state.milestones.filter { it.id.isNotBlank() && it.id !in settings.lastSeenMilestoneIds }
+        if (added.isNotEmpty()) {
+            prefs.markMilestoneIdsSeen(settings.lastSeenMilestoneIds + milestoneIdsNow)
+            if (!isAppInForeground) {
+                added.forEach { CloseByNotifications.showMilestoneAddedAlert(context, it.title) }
+            }
+        }
+
+        // 8. Partner Mood logged on Calendar
+        if (latestMood != null && latestMood.updatedAtMillis > settings.lastSeenMoodAt) {
+            prefs.markMoodSeen(latestMood.updatedAtMillis)
+            if (latestMood.authorRole != state.myRole) {
+                CloseByNotifications.showMoodLoggedAlert(
+                    context,
+                    latestMood.authorName,
+                    latestMood.mood.emoji,
+                    latestMood.mood.label,
+                    latestMood.reason
+                )
+            }
+        }
+
+        // 9. Partner updated a Polaroid or Shelf Frame photo
+        if (latestPhoto != null && latestPhoto.updatedAtMillis > settings.lastSeenPhotoAt) {
+            prefs.markPhotoSeen(latestPhoto.updatedAtMillis)
+            if (latestPhoto.authorRole != state.myRole && latestPhoto.imageBase64.isNotBlank()) {
+                val slotLabel = when (latestPhoto.slotId) {
+                    "polaroid_1" -> "Polaroid 1"
+                    "polaroid_2" -> "Polaroid 2"
+                    "polaroid_3" -> "Polaroid 3"
+                    else -> "Shelf Frame"
+                }
+                CloseByNotifications.showRoomPhotoAlert(context, latestPhoto.authorName, slotLabel)
+            }
+        }
+    }
+}

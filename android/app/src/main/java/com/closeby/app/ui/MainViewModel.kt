@@ -3,22 +3,27 @@ package com.closeby.app.ui
 import android.app.Application
 import android.content.Context
 import android.net.Uri
+import android.util.Base64
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.closeby.app.BuildConfig
 import com.closeby.app.data.auth.GoogleAuthHelper
 import com.closeby.app.data.auth.GoogleSignInResult
+import com.closeby.app.data.local.CloseByPreferences
 import com.closeby.app.data.model.AppTab
 import com.closeby.app.data.model.BusyActivity
 import com.closeby.app.data.model.CoupleRoomState
 import com.closeby.app.data.model.LightingMode
+import com.closeby.app.data.model.MoodType
 import com.closeby.app.data.model.PartnerRole
+import com.closeby.app.data.model.PhotoSlot
 import com.closeby.app.data.model.ReactionType
 import com.closeby.app.data.repo.CloseByRepository
 import com.closeby.app.data.repo.PairingResult
 import com.closeby.app.data.update.AppUpdateInfo
 import com.closeby.app.data.update.AppUpdater
 import com.closeby.app.notifications.CloseByNotifications
+import com.closeby.app.notifications.PartnerActionNotifier
 import com.closeby.app.ui.permissions.checkAllPermissions
 import com.closeby.app.util.DateUtils
 import kotlinx.coroutines.delay
@@ -44,6 +49,7 @@ data class PokeActionState(
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val repo = CloseByRepository(application)
+    private val prefs = CloseByPreferences(application)
     private var lastHandledEventId: String = ""
 
     val roomState: StateFlow<CoupleRoomState> = repo.roomStateFlow
@@ -103,6 +109,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             roomState.collect { state ->
+                if (state.isPaired || state.isDemoMode) {
+                    PartnerActionNotifier.processStateChanges(
+                        getApplication(),
+                        prefs,
+                        state,
+                        isAppInForeground = true
+                    )
+                }
                 val event = state.latestEvent ?: return@collect
                 if (event.id.isNotBlank() && event.id != lastHandledEventId) {
                     lastHandledEventId = event.id
@@ -124,11 +138,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             isHeart = event.type == ReactionType.HEART
                         )
                         if (_selectedTab.value != AppTab.ROOM) {
-                            CloseByNotifications.showReactionAlert(
-                                getApplication(),
-                                "CloseBy • ${event.fromName}",
-                                text
-                            )
+                            when (event.type) {
+                                ReactionType.POKE -> CloseByNotifications.showPokeAlert(getApplication(), event.fromName)
+                                ReactionType.HEART -> CloseByNotifications.showHeartAlert(getApplication(), event.fromName)
+                            }
                         }
                     }
                 }
@@ -155,6 +168,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             LightingMode.DAY
         }
+        PartnerActionNotifier.markLocalLightingToggle()
         viewModelScope.launch { repo.setLightingMode(next) }
     }
 
@@ -173,6 +187,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun uploadCroppedLatteArt(jpegBytes: ByteArray, caption: String) {
+        viewModelScope.launch {
+            repo.uploadLatteArtBytes(jpegBytes, caption)
+                .onSuccess { showToast("Latte art placed on the café counter! ☕") }
+                .onFailure { e -> showToast(e.message ?: "Failed to upload latte art") }
+        }
+    }
+
     fun saveLatteArtCaption(caption: String) {
         viewModelScope.launch {
             repo.updateLatteArtCaption(caption)
@@ -186,6 +208,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             repo.updateLatteArtComment(comment)
                 .onSuccess { showToast("Café note saved! 📝") }
                 .onFailure { e -> showToast(e.message ?: "Failed to save note") }
+        }
+    }
+
+    fun saveMyMood(
+        dateKey: String,
+        mood: MoodType,
+        reason: String,
+        imagesBase64: List<String> = emptyList()
+    ) {
+        viewModelScope.launch {
+            repo.saveMyMood(dateKey, mood, reason, imagesBase64)
+                .onSuccess { showToast("${mood.emoji} Mood saved!") }
+                .onFailure { e -> showToast(e.message ?: "Failed to save mood") }
+        }
+    }
+
+    fun uploadRoomPhoto(slot: PhotoSlot, jpegBytes: ByteArray, caption: String) {
+        viewModelScope.launch {
+            repo.saveRoomPhotoBytes(slot, jpegBytes, caption)
+                .onSuccess { showToast("${slot.label} updated! 🖼️") }
+                .onFailure { e -> showToast(e.message ?: "Failed to save photo") }
+        }
+    }
+
+    fun saveRoomPhotoCaption(slot: PhotoSlot, caption: String) {
+        viewModelScope.launch {
+            repo.updateRoomPhotoCaption(slot, caption)
+                .onSuccess { showToast("Caption saved! ✨") }
+                .onFailure { e -> showToast(e.message ?: "Failed to save caption") }
         }
     }
 
@@ -294,6 +345,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun unpairRoom() {
+        viewModelScope.launch {
+            repo.unpairRoom()
+            _pairingFeedback.value = "Disconnected from room. Enter or generate a new code."
+        }
+    }
+
     fun createPairingCode() {
         viewModelScope.launch {
             when (val res = repo.createPairingCode()) {
@@ -329,12 +387,46 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 isPoked = true,
                 isHeart = false
             )
-            CloseByNotifications.showReactionAlert(
-                getApplication(),
-                "CloseBy • Partner Poke",
-                "${partner.name} just poked you from the living room!"
-            )
+            CloseByNotifications.showPokeAlert(getApplication(), partner.name)
+            showToast("Sent test Poke notification!")
         }
+    }
+
+    fun simulatePartnerHeart() {
+        val partner = roomState.value.partner
+        CloseByNotifications.showHeartAlert(getApplication(), partner.name)
+        showBubble(roomState.value.myRole, "${partner.name} sent a heart! 💖", isHeart = true)
+        showToast("Sent test Heart notification!")
+    }
+
+    fun simulatePartnerFridgeNote() {
+        val partner = roomState.value.partner
+        CloseByNotifications.showFridgeNoteAlert(getApplication(), partner.name, "Picking up iced lattes on my way home! ☕")
+        showToast("Sent test Fridge Note notification!")
+    }
+
+    fun simulatePartnerLattePhoto() {
+        val partner = roomState.value.partner
+        CloseByNotifications.showLatteArtPhotoAlert(getApplication(), partner.name, "Morning rosetta pour just for you!")
+        showToast("Sent test Today's Pour notification!")
+    }
+
+    fun simulatePartnerLatteComment() {
+        val partner = roomState.value.partner
+        CloseByNotifications.showLatteArtCommentAlert(getApplication(), partner.name, "That heart foam looks adorable! 💛")
+        showToast("Sent test Café Note notification!")
+    }
+
+    fun simulatePartnerLighting() {
+        val nextIsNight = roomState.value.lightingMode == LightingMode.DAY
+        CloseByNotifications.showLightingChangedAlert(getApplication(), nextIsNight)
+        showToast("Sent test Day/Night notification!")
+    }
+
+    fun simulatePartnerMood() {
+        val partner = roomState.value.partner
+        CloseByNotifications.showMoodLoggedAlert(getApplication(), partner.name, "💖", "Loved", "Missing you today!")
+        showToast("Sent test Mood Log notification!")
     }
 
     fun simulateLowBattery() {
