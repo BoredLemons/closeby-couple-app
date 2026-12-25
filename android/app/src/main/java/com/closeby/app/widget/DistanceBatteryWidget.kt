@@ -89,17 +89,18 @@ class DistanceBatteryWidget : GlanceAppWidget() {
         val pillBg = if (isNight) R.drawable.widget_soft_pill_bg_night else R.drawable.widget_soft_pill_bg
         val textDark = ColorProvider(if (isNight) Color(0xFFFFF4E6) else Color(0xFF46372E))
         val textMuted = ColorProvider(if (isNight) Color(0xFFCBB9A6) else Color(0xFF857266))
-        val coral = ColorProvider(Color(0xFFD97A64))
+        val coralColor = if (isNight) Color(0xFFE0856F) else Color(0xFFD97A64)
+        val coral = ColorProvider(coralColor)
         val creamText = ColorProvider(Color(0xFFFFFBF5))
         val trackColor = if (isNight) Color(0xFF4A3B31) else Color(0xFFDFD0BE)
         val isLow = s.partnerBattery <= 20
-        val batteryFillColor = if (isLow) Color(0xFFD97A64) else Color(0xFF728C7E)
+        val batteryFillColor = if (isLow) coralColor else Color(0xFF728C7E)
         val myAvatar = if (s.myRole == PartnerRole.BOY) R.drawable.avatar_boy else R.drawable.avatar_girl
         val partnerAvatar = if (s.myRole == PartnerRole.BOY) R.drawable.avatar_girl else R.drawable.avatar_boy
         val statusText = when {
-            s.partnerIsFree -> "🟢 Free"
-            s.partnerBusyActivity == BusyActivity.READING -> "📖 Busy"
-            else -> "💻 Busy"
+            s.partnerIsFree -> "🟢 ${s.partnerName} • Free"
+            s.partnerBusyActivity == BusyActivity.READING -> "📖 ${s.partnerName} • Busy"
+            else -> "💻 ${s.partnerName} • Busy"
         }
 
         Box(
@@ -107,6 +108,7 @@ class DistanceBatteryWidget : GlanceAppWidget() {
                 .fillMaxSize()
                 .background(ImageProvider(cardBg))
                 .clickable(actionStartActivity(openMapIntent))
+                .padding(bottom = 2.dp)
                 .padding(if (mapBg != null) 2.dp else 0.dp)
         ) {
             // Map tile background when cached & both locations available (framed inside clay border!)
@@ -124,26 +126,20 @@ class DistanceBatteryWidget : GlanceAppWidget() {
                     .fillMaxSize()
                     .padding(horizontal = 12.dp, vertical = 10.dp)
             ) {
-                // Header row: status badge + last updated + manual refresh button
+                // Header row: partner status pill left + relative time & refresh right
                 Row(
                     modifier = GlanceModifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "● CLOSEBY",
-                        maxLines = 1,
-                        style = TextStyle(color = coral, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    )
-                    Spacer(modifier = GlanceModifier.width(6.dp))
                     Box(
                         modifier = GlanceModifier
                             .background(ImageProvider(pillBg))
-                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                            .padding(horizontal = 9.dp, vertical = 4.dp)
                     ) {
                         Text(
                             text = statusText,
                             maxLines = 1,
-                            style = TextStyle(color = textDark, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            style = TextStyle(color = textDark, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         )
                     }
                     Spacer(modifier = GlanceModifier.defaultWeight())
@@ -155,7 +151,7 @@ class DistanceBatteryWidget : GlanceAppWidget() {
                     Spacer(modifier = GlanceModifier.width(6.dp))
                     Box(
                         modifier = GlanceModifier
-                            .size(36.dp)
+                            .size(44.dp)
                             .background(ImageProvider(pillBg))
                             .clickable(actionRunCallback<RefreshTelemetryAction>()),
                         contentAlignment = Alignment.Center
@@ -171,18 +167,27 @@ class DistanceBatteryWidget : GlanceAppWidget() {
 
                 Spacer(modifier = GlanceModifier.defaultWeight())
 
-                // Center row: avatars connected by dashed coral line + distance pill
+                // Center row: cream-ringed avatars connected by dashed coral line + distance pill
                 Row(
                     modifier = GlanceModifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Image(
-                            provider = ImageProvider(myAvatar),
-                            contentDescription = s.myName,
-                            contentScale = ContentScale.Crop,
-                            modifier = GlanceModifier.size(40.dp).cornerRadius(20.dp)
-                        )
+                        Box(
+                            modifier = GlanceModifier
+                                .size(44.dp)
+                                .cornerRadius(22.dp)
+                                .background(ColorProvider(Color(0xFFFFFBF5)))
+                                .padding(2.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                provider = ImageProvider(myAvatar),
+                                contentDescription = s.myName,
+                                contentScale = ContentScale.Crop,
+                                modifier = GlanceModifier.size(40.dp).cornerRadius(20.dp)
+                            )
+                        }
                         Text(
                             text = s.myName,
                             maxLines = 1,
@@ -202,7 +207,7 @@ class DistanceBatteryWidget : GlanceAppWidget() {
                         Box(
                             modifier = GlanceModifier
                                 .background(ImageProvider(R.drawable.widget_coral_pill_bg))
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                                .padding(horizontal = 12.dp, vertical = 5.dp)
                         ) {
                             Text(
                                 text = if (s.hasBothLocations) {
@@ -210,18 +215,27 @@ class DistanceBatteryWidget : GlanceAppWidget() {
                                 } else {
                                     "GPS…"
                                 },
-                                style = TextStyle(color = creamText, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                style = TextStyle(color = creamText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                             )
                         }
                     }
 
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Image(
-                            provider = ImageProvider(partnerAvatar),
-                            contentDescription = s.partnerName,
-                            contentScale = ContentScale.Crop,
-                            modifier = GlanceModifier.size(40.dp).cornerRadius(20.dp)
-                        )
+                        Box(
+                            modifier = GlanceModifier
+                                .size(44.dp)
+                                .cornerRadius(22.dp)
+                                .background(ColorProvider(Color(0xFFFFFBF5)))
+                                .padding(2.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                provider = ImageProvider(partnerAvatar),
+                                contentDescription = s.partnerName,
+                                contentScale = ContentScale.Crop,
+                                modifier = GlanceModifier.size(40.dp).cornerRadius(20.dp)
+                            )
+                        }
                         Text(
                             text = s.partnerName,
                             maxLines = 1,
@@ -246,7 +260,7 @@ class DistanceBatteryWidget : GlanceAppWidget() {
                         else -> "🔋"
                     }
                     Text(
-                        text = "$icon ${s.partnerName}'s Battery",
+                        text = "$icon ${s.partnerName}",
                         style = TextStyle(color = textDark, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     )
                     Spacer(modifier = GlanceModifier.defaultWeight())

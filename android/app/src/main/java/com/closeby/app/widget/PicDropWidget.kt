@@ -88,7 +88,7 @@ class PicDropWidget : GlanceAppWidget() {
                 .fillMaxSize()
                 .background(ImageProvider(frameBg))
                 .clickable(actionStartActivity(openPicDropIntent))
-                .padding(7.dp),
+                .padding(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 8.dp),
             contentAlignment = Alignment.Center
         ) {
             when {
@@ -131,7 +131,7 @@ class PicDropWidget : GlanceAppWidget() {
                                         maxLines = 1,
                                         style = TextStyle(
                                             color = ColorProvider(Color(0xFFFFFBF5)),
-                                            fontSize = 9.sp,
+                                            fontSize = 10.sp,
                                             fontWeight = FontWeight.Bold
                                         )
                                     )
@@ -169,17 +169,19 @@ class PicDropWidget : GlanceAppWidget() {
                         Text(text = "📷", style = TextStyle(fontSize = 20.sp))
                         Text(
                             text = "Pic Drop",
+                            maxLines = 1,
                             style = TextStyle(
                                 color = textPrimary,
-                                fontSize = 10.sp,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
                             )
                         )
                         Text(
-                            text = "Tap",
+                            text = "Tap to send",
+                            maxLines = 1,
                             style = TextStyle(
                                 color = textMuted,
-                                fontSize = 9.sp,
+                                fontSize = 10.sp,
                                 fontWeight = FontWeight.Medium
                             )
                         )

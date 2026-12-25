@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -37,7 +38,6 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -71,8 +71,10 @@ import com.closeby.app.data.model.MoodEntry
 import com.closeby.app.data.model.MoodType
 import com.closeby.app.ui.theme.ClayAvatarBadge
 import com.closeby.app.ui.theme.ClayCard
+import com.closeby.app.ui.theme.ClayIconButton
 import com.closeby.app.ui.theme.ClayPrimaryButton
 import com.closeby.app.ui.theme.CloseByTheme
+import com.closeby.app.ui.theme.CloseByType
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.YearMonth
@@ -199,47 +201,54 @@ fun MoodCalendarDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                         Text(
                             text = "Mood Calendar",
                             color = colors.text,
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.Black
+                            style = CloseByType.title
                         )
                         Text(
                             text = "Daily feelings, notes & photos",
                             color = colors.subtext,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
+                            style = CloseByType.caption
                         )
                     }
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Close", tint = colors.text)
-                    }
+                    ClayIconButton(
+                        icon = Icons.Rounded.Close,
+                        contentDescription = "Close",
+                        onClick = onDismiss
+                    )
                 }
 
                 // Month switcher
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(16.dp))
                         .background(colors.surfaceAlt)
                         .padding(horizontal = 6.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = { visibleMonth = visibleMonth.minusMonths(1) }, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous month", tint = colors.text)
-                    }
+                    ClayIconButton(
+                        icon = Icons.Rounded.ChevronLeft,
+                        contentDescription = "Previous month",
+                        containerColor = colors.surface,
+                        onClick = { visibleMonth = visibleMonth.minusMonths(1) }
+                    )
                     Text(
                         text = monthTitle,
                         color = colors.text,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.ExtraBold
+                        style = CloseByType.bodyBold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f).padding(horizontal = 4.dp)
                     )
-                    IconButton(onClick = { visibleMonth = visibleMonth.plusMonths(1) }, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Rounded.ChevronRight, contentDescription = "Next month", tint = colors.text)
-                    }
+                    ClayIconButton(
+                        icon = Icons.Rounded.ChevronRight,
+                        contentDescription = "Next month",
+                        containerColor = colors.surface,
+                        onClick = { visibleMonth = visibleMonth.plusMonths(1) }
+                    )
                 }
 
                 // Weekday headers
@@ -326,8 +335,7 @@ fun MoodCalendarDialog(
                                             Text(
                                                 text = dayNum.toString(),
                                                 color = numColor,
-                                                fontSize = 11.sp,
-                                                fontWeight = if (isSelected || isToday) FontWeight.Black else FontWeight.ExtraBold
+                                                style = CloseByType.captionBold.copy(fontFeatureSettings = "tnum")
                                             )
                                             if (entries.isNotEmpty()) {
                                                 Row(
@@ -337,13 +345,19 @@ fun MoodCalendarDialog(
                                                     entries.take(2).forEach { e ->
                                                         Box(
                                                             modifier = Modifier
-                                                                .size(4.5.dp)
+                                                                .size(5.dp)
                                                                 .clip(CircleShape)
                                                                 .background(Color(e.mood.colorHex))
                                                         )
                                                     }
                                                     if (hasPhoto) {
-                                                        Text("📷", fontSize = 6.sp)
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(5.dp)
+                                                                .clip(CircleShape)
+                                                                .background(Color(0xFFFFFBF5))
+                                                                .border(1.dp, colors.coral, CircleShape)
+                                                        )
                                                     }
                                                 }
                                             }
@@ -426,16 +440,25 @@ fun MoodCalendarDialog(
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Black
                             )
-                            Text(
-                                text = "Hide",
-                                color = colors.subtext,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null
-                                ) { selectedDate = null }
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = colors.surfaceAlt,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 44.dp)
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null
+                                    ) { selectedDate = null }
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = "Hide",
+                                        color = colors.subtext,
+                                        style = CloseByType.captionBold,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                    )
+                                }
+                            }
                         }
 
                         // Partner's separate read-only note section (always shown when a day is selected)
@@ -576,9 +599,9 @@ fun MoodCalendarDialog(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     photoListDraft.forEachIndexed { idx, b64 ->
-                                        val thumb = remember(b64) { decodeRoomPhotoBitmap(b64) }
+                                        val thumb = rememberDecodedBase64Bitmap(b64, targetSizePx = 160)
                                         if (thumb != null) {
-                                            Box(modifier = Modifier.size(64.dp)) {
+                                            Box(modifier = Modifier.size(68.dp)) {
                                                 Image(
                                                     bitmap = thumb,
                                                     contentDescription = "Day photo ${idx + 1}",
@@ -595,24 +618,30 @@ fun MoodCalendarDialog(
                                                 Box(
                                                     modifier = Modifier
                                                         .align(Alignment.TopEnd)
-                                                        .padding(2.dp)
-                                                        .size(18.dp)
-                                                        .clip(CircleShape)
-                                                        .background(Color(0xCC2E2119))
+                                                        .size(34.dp)
                                                         .clickable(
                                                             interactionSource = remember { MutableInteractionSource() },
                                                             indication = null
                                                         ) {
                                                             photoListDraft = photoListDraft.toMutableList().apply { removeAt(idx) }
                                                         },
-                                                    contentAlignment = Alignment.Center
+                                                    contentAlignment = Alignment.TopEnd
                                                 ) {
-                                                    Icon(
-                                                        imageVector = Icons.Rounded.Close,
-                                                        contentDescription = "Remove photo",
-                                                        tint = Color(0xFFFFFBF5),
-                                                        modifier = Modifier.size(11.dp)
-                                                    )
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .padding(3.dp)
+                                                            .size(22.dp)
+                                                            .clip(CircleShape)
+                                                            .background(Color(0xCC2E2119)),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.Close,
+                                                            contentDescription = "Remove photo",
+                                                            tint = Color(0xFFFFFBF5),
+                                                            modifier = Modifier.size(13.dp)
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -625,7 +654,7 @@ fun MoodCalendarDialog(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 ClayPrimaryButton(
-                                    text = "+ Photo (${photoListDraft.size}/$MAX_MOOD_PHOTOS)",
+                                    text = "Photo ${photoListDraft.size}/$MAX_MOOD_PHOTOS",
                                     enabled = photoListDraft.size < MAX_MOOD_PHOTOS,
                                     onClick = {
                                         onCroppedAttached = { newB64 ->
@@ -727,12 +756,14 @@ private fun MoodNoteEditorDialog(
                         Text(
                             text = "Your Note • $dateLabel",
                             color = colors.text,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Black
+                            style = CloseByType.bodyBold,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
                         )
-                        IconButton(onClick = onCancel, modifier = Modifier.size(28.dp)) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Close", tint = colors.text)
-                        }
+                        ClayIconButton(
+                            icon = Icons.Rounded.Close,
+                            contentDescription = "Close",
+                            onClick = onCancel
+                        )
                     }
 
                     OutlinedTextField(
@@ -819,17 +850,15 @@ private fun PhotoLightboxDialog(
                             .aspectRatio(4f / 3f)
                             .clip(RoundedCornerShape(24.dp))
                     )
-                    IconButton(
+                    ClayIconButton(
+                        icon = Icons.Rounded.Close,
+                        contentDescription = "Close",
+                        containerColor = colors.surface.copy(alpha = 0.94f),
                         onClick = onDismiss,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(8.dp)
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .background(colors.surface.copy(alpha = 0.9f))
-                    ) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Close", tint = colors.text)
-                    }
+                            .padding(10.dp)
+                    )
                 }
             }
         }
@@ -853,7 +882,7 @@ private fun LegendDot(label: String, color: Color) {
         Text(
             text = label,
             color = colors.subtext,
-            fontSize = 9.sp,
+            fontSize = 11.sp,
             fontWeight = FontWeight.Bold
         )
     }
@@ -870,20 +899,21 @@ private fun MoodChip(
     val tint = Color(mood.colorHex)
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(14.dp),
         color = if (selected) tint.copy(alpha = 0.28f) else colors.surface,
         border = BorderStroke(if (selected) 2.dp else 1.2.dp, if (selected) tint else colors.border),
-        modifier = modifier
+        modifier = modifier.defaultMinSize(minHeight = 48.dp)
     ) {
         Column(
-            modifier = Modifier.padding(vertical = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            modifier = Modifier.padding(vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
-            Text(mood.emoji, fontSize = 15.sp)
+            Text(mood.emoji, fontSize = 16.sp)
             Text(
                 text = mood.label,
                 color = colors.text,
-                fontSize = 9.sp,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 1
             )
@@ -944,7 +974,7 @@ private fun MoodSummaryCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 images.forEachIndexed { idx, b64 ->
-                    val bmp = remember(b64) { decodeRoomPhotoBitmap(b64) }
+                    val bmp = rememberDecodedBase64Bitmap(b64, targetSizePx = 160)
                     if (bmp != null) {
                         Image(
                             bitmap = bmp,

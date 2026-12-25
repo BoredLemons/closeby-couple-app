@@ -53,7 +53,7 @@ class DaysTogetherWidget : GlanceAppWidget() {
         }
         val isNight = s.lightingMode == LightingMode.NIGHT
         val cardBg = if (isNight) R.drawable.widget_clay_card_bg_night else R.drawable.widget_clay_card_bg
-        val coral = ColorProvider(Color(0xFFD97A64))
+        val coral = ColorProvider(if (isNight) Color(0xFFE0856F) else Color(0xFFD97A64))
         val textMuted = ColorProvider(if (isNight) Color(0xFFCBB9A6) else Color(0xFF857266))
         val days = DateUtils.daysTogether(s.relationshipStartEpochDay)
 
@@ -62,7 +62,7 @@ class DaysTogetherWidget : GlanceAppWidget() {
                 .fillMaxSize()
                 .background(ImageProvider(cardBg))
                 .clickable(actionStartActivity(openUsIntent))
-                .padding(8.dp),
+                .padding(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 8.dp),
             contentAlignment = Alignment.Center
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -80,7 +80,8 @@ class DaysTogetherWidget : GlanceAppWidget() {
                 )
                 Text(
                     text = "DAYS",
-                    style = TextStyle(color = textMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    maxLines = 1,
+                    style = TextStyle(color = textMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 )
             }
         }

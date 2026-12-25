@@ -17,22 +17,26 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,13 +44,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Undo
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -91,8 +93,10 @@ import com.closeby.app.data.model.PicDropCardColor
 import com.closeby.app.data.model.PicDropType
 import com.closeby.app.ui.theme.ClayAvatarBadge
 import com.closeby.app.ui.theme.ClayCard
+import com.closeby.app.ui.theme.ClayIconButton
 import com.closeby.app.ui.theme.ClayPrimaryButton
 import com.closeby.app.ui.theme.CloseByTheme
+import com.closeby.app.ui.theme.CloseByType
 import com.closeby.app.util.DateUtils
 import java.io.ByteArrayOutputStream
 
@@ -113,6 +117,7 @@ private data class SketchStroke(
     val points: List<Offset>
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PicDropDialog(
     state: CoupleRoomState,
@@ -182,17 +187,19 @@ fun PicDropDialog(
     ) {
         ClayCard(
             stitched = true,
+            showLip = true,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 20.dp)
+                .fillMaxHeight(0.86f)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
             Column(
                 modifier = Modifier
-                    .verticalScroll(rememberScrollState())
+                    .fillMaxSize()
                     .padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Header
+                // Pinned Header
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -200,40 +207,48 @@ fun PicDropDialog(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
                     ) {
                         if (composeMode) {
-                            IconButton(
-                                onClick = { composeMode = false },
-                                modifier = Modifier.size(30.dp)
-                            ) {
-                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = colors.text)
-                            }
+                            ClayIconButton(
+                                icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Back",
+                                onClick = { composeMode = false }
+                            )
                         }
                         Column {
                             Text(
                                 text = if (composeMode) "New Pic Drop" else "Pic Drop",
                                 color = colors.text,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Black
+                                style = CloseByType.title
                             )
                             Text(
                                 text = if (composeMode) {
-                                    "Updates partner's home screen widget"
+                                    "Updates partner's home widget"
                                 } else {
                                     "${state.picDrops.size}/20 saved drops"
                                 },
                                 color = colors.subtext,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
+                                style = CloseByType.caption
                             )
                         }
                     }
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Close", tint = colors.text)
-                    }
+                    ClayIconButton(
+                        icon = Icons.Rounded.Close,
+                        contentDescription = "Close",
+                        onClick = onDismiss
+                    )
                 }
 
+                // Scrollable Middle Zone
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                 if (!composeMode) {
                     // FEED / VIEWER MODE
                     if (selectedDrop == null) {
@@ -248,23 +263,53 @@ fun PicDropDialog(
                         ) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier.padding(24.dp)
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.padding(20.dp)
                             ) {
-                                Text("📷", fontSize = 40.sp)
+                                Text("📷", fontSize = 38.sp)
                                 Text(
-                                    text = "No drops yet",
+                                    text = "Start your first drop",
                                     color = colors.text,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.ExtraBold
+                                    style = CloseByType.bodyBold
                                 )
                                 Text(
                                     text = "Send a photo, sketch, or sticky note right to your partner's widget.",
                                     color = colors.subtext,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
+                                    style = CloseByType.caption,
                                     textAlign = TextAlign.Center
                                 )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+                                ) {
+                                    listOf(
+                                        Triple(PicDropType.PHOTO, "📸", "Photo"),
+                                        Triple(PicDropType.SKETCH, "✏️", "Sketch"),
+                                        Triple(PicDropType.NOTE, "📝", "Note")
+                                    ).forEach { (type, emoji, label) ->
+                                        Surface(
+                                            onClick = {
+                                                composeTab = type
+                                                composeMode = true
+                                            },
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = colors.surface,
+                                            border = BorderStroke(1.5.dp, colors.border),
+                                            modifier = Modifier.defaultMinSize(minHeight = 44.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text(
+                                                    text = "$emoji $label",
+                                                    color = colors.text,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     } else {
@@ -275,6 +320,7 @@ fun PicDropDialog(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Row(
+                                modifier = Modifier.weight(1f).padding(end = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
@@ -301,48 +347,50 @@ fun PicDropDialog(
                             }
                             if (canDeleteSelected) {
                                 if (confirmDeleteId == selectedDrop.id) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Surface(
                                             onClick = { confirmDeleteId = null },
-                                            shape = RoundedCornerShape(10.dp),
-                                            color = colors.surfaceAlt
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = colors.surfaceAlt,
+                                            modifier = Modifier.defaultMinSize(minHeight = 40.dp)
                                         ) {
-                                            Text(
-                                                "Cancel",
-                                                color = colors.text,
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-                                            )
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text(
+                                                    "Cancel",
+                                                    color = colors.text,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                                )
+                                            }
                                         }
                                         Surface(
                                             onClick = {
                                                 onDeleteDrop(selectedDrop.id)
                                                 confirmDeleteId = null
                                             },
-                                            shape = RoundedCornerShape(10.dp),
-                                            color = colors.coral
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = colors.coral,
+                                            modifier = Modifier.defaultMinSize(minHeight = 40.dp)
                                         ) {
-                                            Text(
-                                                "Delete",
-                                                color = Color(0xFFFFFBF5),
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-                                            )
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text(
+                                                    "Delete",
+                                                    color = Color(0xFFFFFBF5),
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 } else {
-                                    IconButton(
-                                        onClick = { confirmDeleteId = selectedDrop.id },
-                                        modifier = Modifier.size(40.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.DeleteOutline,
-                                            contentDescription = "Delete drop",
-                                            tint = colors.coral
-                                        )
-                                    }
+                                    ClayIconButton(
+                                        icon = Icons.Rounded.DeleteOutline,
+                                        contentDescription = "Delete drop",
+                                        tint = colors.coral,
+                                        onClick = { confirmDeleteId = selectedDrop.id }
+                                    )
                                 }
                             }
                         }
@@ -356,7 +404,7 @@ fun PicDropDialog(
                                 Text(
                                     text = "RECENT DROPS",
                                     color = colors.subtext,
-                                    fontSize = 10.sp,
+                                    fontSize = 11.sp,
                                     fontWeight = FontWeight.ExtraBold
                                 )
                                 LazyRow(
@@ -375,12 +423,6 @@ fun PicDropDialog(
                             }
                         }
                     }
-
-                    ClayPrimaryButton(
-                        text = "+ New Drop",
-                        onClick = { composeMode = true },
-                        modifier = Modifier.fillMaxWidth()
-                    )
                 } else {
                     // COMPOSE MODE
                     Row(
@@ -398,20 +440,22 @@ fun PicDropDialog(
                                 onClick = { composeTab = tab },
                                 shape = RoundedCornerShape(12.dp),
                                 color = if (active) colors.coral else Color.Transparent,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 44.dp)
                             ) {
-                                Text(
-                                    text = when (tab) {
-                                        PicDropType.PHOTO -> "Photo"
-                                        PicDropType.SKETCH -> "Sketch"
-                                        PicDropType.NOTE -> "Note"
-                                    },
-                                    color = if (active) Color(0xFFFFFBF5) else colors.text,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.padding(vertical = 8.dp)
-                                )
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = when (tab) {
+                                            PicDropType.PHOTO -> "Photo"
+                                            PicDropType.SKETCH -> "Sketch"
+                                            PicDropType.NOTE -> "Note"
+                                        },
+                                        color = if (active) Color(0xFFFFFBF5) else colors.text,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(vertical = 8.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -458,8 +502,7 @@ fun PicDropDialog(
                                         Text(
                                             text = "Tap to pick & crop a square photo",
                                             color = colors.subtext,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold
+                                            style = CloseByType.captionBold
                                         )
                                     }
                                 }
@@ -480,36 +523,6 @@ fun PicDropDialog(
                                 ),
                                 modifier = Modifier.fillMaxWidth()
                             )
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                ClayPrimaryButton(
-                                    text = if (photoBmp != null) "Repick" else "Pick Photo",
-                                    onClick = {
-                                        photoPicker.launch(
-                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                        )
-                                    },
-                                    containerColor = colors.surfaceAlt,
-                                    borderColor = colors.border,
-                                    contentColor = colors.text,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                ClayPrimaryButton(
-                                    text = "Drop Photo",
-                                    enabled = croppedPhotoBytes != null,
-                                    onClick = {
-                                        val bytes = croppedPhotoBytes ?: return@ClayPrimaryButton
-                                        onPostPhoto(bytes, photoCaption)
-                                        croppedPhotoBytes = null
-                                        photoCaption = ""
-                                        composeMode = false
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
                         }
 
                         PicDropType.SKETCH -> {
@@ -523,30 +536,25 @@ fun PicDropDialog(
                                     .border(BorderStroke(2.dp, colors.border), RoundedCornerShape(22.dp))
                                     .onSizeChanged { sketchCanvasSize = it }
                                     .pointerInput(selectedColor, brushIndex) {
-                                        detectDragGestures(
-                                            onDragStart = { start ->
-                                                activeStrokePoints = listOf(start)
-                                            },
-                                            onDrag = { change, _ ->
+                                        awaitEachGesture {
+                                            val down = awaitFirstDown(requireUnconsumed = false)
+                                            down.consume()
+                                            activeStrokePoints = listOf(down.position)
+                                            drag(down.id) { change ->
                                                 change.consume()
                                                 activeStrokePoints = activeStrokePoints + change.position
-                                            },
-                                            onDragEnd = {
-                                                if (activeStrokePoints.isNotEmpty()) {
-                                                    strokes.add(
-                                                        SketchStroke(
-                                                            color = selectedColor,
-                                                            widthPx = SKETCH_BRUSH_SIZES[brushIndex],
-                                                            points = activeStrokePoints
-                                                        )
-                                                    )
-                                                }
-                                                activeStrokePoints = emptyList()
-                                            },
-                                            onDragCancel = {
-                                                activeStrokePoints = emptyList()
                                             }
-                                        )
+                                            if (activeStrokePoints.isNotEmpty()) {
+                                                strokes.add(
+                                                    SketchStroke(
+                                                        color = selectedColor,
+                                                        widthPx = SKETCH_BRUSH_SIZES[brushIndex],
+                                                        points = activeStrokePoints
+                                                    )
+                                                )
+                                            }
+                                            activeStrokePoints = emptyList()
+                                        }
                                     }
                             ) {
                                 Canvas(modifier = Modifier.fillMaxSize()) {
@@ -590,37 +598,45 @@ fun PicDropDialog(
                                     Text(
                                         text = "Draw here ✏️",
                                         color = Color(0xFFB5A495),
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
+                                        style = CloseByType.bodyBold,
                                         modifier = Modifier.align(Alignment.Center)
                                     )
                                 }
                             }
 
-                            // 6 clay/pastel brush colors
+                            // 6 clay/pastel brush colors (weight(1f) 44dp touch cells around crisp 34dp swatches)
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 SKETCH_PALETTE.forEach { swatch ->
                                     val active = swatch == selectedColor
                                     Box(
                                         modifier = Modifier
-                                            .size(38.dp)
-                                            .clip(CircleShape)
-                                            .background(swatch)
-                                            .border(
-                                                width = if (active) 3.dp else 1.5.dp,
-                                                color = if (active) colors.coral else colors.border,
-                                                shape = CircleShape
-                                            )
-                                            .clickable { selectedColor = swatch }
-                                    )
+                                            .weight(1f)
+                                            .height(44.dp)
+                                            .clickable(
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                indication = null
+                                            ) { selectedColor = swatch },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(34.dp)
+                                                .clip(CircleShape)
+                                                .background(swatch)
+                                                .border(
+                                                    width = if (active) 3.dp else 1.5.dp,
+                                                    color = if (active) colors.coral else colors.border,
+                                                    shape = CircleShape
+                                                )
+                                        )
+                                    }
                                 }
                             }
 
-                            // 3 brush sizes + Undo + Clear
+                            // 3 brush sizes (44dp) + Undo + Clear (ClayIconButton 44dp)
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -634,7 +650,7 @@ fun PicDropDialog(
                                         val active = idx == brushIndex
                                         Box(
                                             modifier = Modifier
-                                                .size(34.dp)
+                                                .size(44.dp)
                                                 .clip(CircleShape)
                                                 .background(if (active) colors.coral.copy(alpha = 0.2f) else colors.surfaceAlt)
                                                 .border(
@@ -655,20 +671,19 @@ fun PicDropDialog(
                                     }
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    IconButton(
-                                        onClick = { if (strokes.isNotEmpty()) strokes.removeAt(strokes.lastIndex) },
+                                    ClayIconButton(
+                                        icon = Icons.AutoMirrored.Rounded.Undo,
+                                        contentDescription = "Undo",
                                         enabled = strokes.isNotEmpty(),
-                                        modifier = Modifier.size(40.dp)
-                                    ) {
-                                        Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = "Undo", tint = colors.text)
-                                    }
-                                    IconButton(
-                                        onClick = { strokes.clear() },
+                                        onClick = { if (strokes.isNotEmpty()) strokes.removeAt(strokes.lastIndex) }
+                                    )
+                                    ClayIconButton(
+                                        icon = Icons.Rounded.Refresh,
+                                        contentDescription = "Clear",
                                         enabled = strokes.isNotEmpty(),
-                                        modifier = Modifier.size(40.dp)
-                                    ) {
-                                        Icon(Icons.Rounded.Refresh, contentDescription = "Clear", tint = colors.coral)
-                                    }
+                                        tint = colors.coral,
+                                        onClick = { strokes.clear() }
+                                    )
                                 }
                             }
 
@@ -685,27 +700,6 @@ fun PicDropDialog(
                                     focusedBorderColor = colors.coral,
                                     unfocusedBorderColor = colors.border
                                 ),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-
-                            ClayPrimaryButton(
-                                text = "Drop Sketch",
-                                enabled = strokes.isNotEmpty(),
-                                onClick = {
-                                    val snapshotStrokes = strokes.toList()
-                                    val cw = sketchCanvasSize.width
-                                    val ch = sketchCanvasSize.height
-                                    val captionCopy = sketchCaption
-                                    strokes.clear()
-                                    sketchCaption = ""
-                                    composeMode = false
-                                    scope.launch {
-                                        val bytes = withContext(Dispatchers.Default) {
-                                            renderSketchToJpeg(snapshotStrokes, cw, ch)
-                                        }
-                                        onPostSketch(bytes, captionCopy)
-                                    }
-                                },
                                 modifier = Modifier.fillMaxWidth()
                             )
                         }
@@ -749,13 +743,13 @@ fun PicDropDialog(
                                         ),
                                         modifier = Modifier
                                             .weight(1f)
-                                            .height(38.dp)
+                                            .height(44.dp)
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             Text(
                                                 text = if (card == PicDropCardColor.WARM_COCOA) "Cocoa" else card.label.split(" ").first(),
                                                 color = Color(card.textHex),
-                                                fontSize = 10.sp,
+                                                fontSize = 11.sp,
                                                 fontWeight = FontWeight.ExtraBold
                                             )
                                         }
@@ -780,8 +774,71 @@ fun PicDropDialog(
                                 ),
                                 modifier = Modifier.fillMaxWidth()
                             )
+                        }
+                    }
+                }
+                }
 
-                            ClayPrimaryButton(
+                // Pinned Thumb-Zone Bottom CTA Bar
+                Box(modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                    if (!composeMode) {
+                        ClayPrimaryButton(
+                            text = "+ New Drop",
+                            onClick = { composeMode = true },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    } else {
+                        when (composeTab) {
+                            PicDropType.PHOTO -> Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                ClayPrimaryButton(
+                                    text = if (croppedPhotoBytes != null) "Repick" else "Pick Photo",
+                                    onClick = {
+                                        photoPicker.launch(
+                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                        )
+                                    },
+                                    containerColor = colors.surfaceAlt,
+                                    borderColor = colors.border,
+                                    contentColor = colors.text,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                ClayPrimaryButton(
+                                    text = "Drop Photo",
+                                    enabled = croppedPhotoBytes != null,
+                                    onClick = {
+                                        val bytes = croppedPhotoBytes ?: return@ClayPrimaryButton
+                                        onPostPhoto(bytes, photoCaption)
+                                        croppedPhotoBytes = null
+                                        photoCaption = ""
+                                        composeMode = false
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            PicDropType.SKETCH -> ClayPrimaryButton(
+                                text = "Drop Sketch",
+                                enabled = strokes.isNotEmpty(),
+                                onClick = {
+                                    val snapshotStrokes = strokes.toList()
+                                    val cw = sketchCanvasSize.width
+                                    val ch = sketchCanvasSize.height
+                                    val captionCopy = sketchCaption
+                                    strokes.clear()
+                                    sketchCaption = ""
+                                    composeMode = false
+                                    scope.launch {
+                                        val bytes = withContext(Dispatchers.Default) {
+                                            renderSketchToJpeg(snapshotStrokes, cw, ch)
+                                        }
+                                        onPostSketch(bytes, captionCopy)
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            PicDropType.NOTE -> ClayPrimaryButton(
                                 text = "Drop Note",
                                 enabled = noteText.isNotBlank(),
                                 onClick = {
@@ -927,14 +984,6 @@ private fun dropTypeLabel(type: PicDropType): String = when (type) {
     PicDropType.PHOTO -> "Photo"
     PicDropType.SKETCH -> "Sketch"
     PicDropType.NOTE -> "Note"
-}
-
-private fun decodePicDropBitmap(base64: String): ImageBitmap? {
-    if (base64.isBlank()) return null
-    return runCatching {
-        val bytes = Base64.decode(base64, Base64.DEFAULT)
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-    }.getOrNull()
 }
 
 private fun renderSketchToJpeg(

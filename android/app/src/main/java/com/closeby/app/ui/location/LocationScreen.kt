@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -43,7 +44,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BatteryFull
-import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -64,6 +65,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -79,6 +81,7 @@ import com.closeby.app.ui.theme.ClayCard
 import com.closeby.app.ui.theme.ClayPill
 import com.closeby.app.ui.theme.ClayPrimaryButton
 import com.closeby.app.ui.theme.CloseByTheme
+import com.closeby.app.ui.theme.CloseByType
 import com.closeby.app.util.DateUtils
 import com.closeby.app.util.GeoUtils
 import com.closeby.app.util.LatLon
@@ -373,31 +376,46 @@ fun LocationScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ClayPill(stitched = true) {
+            ClayPill(
+                stitched = true,
+                showLip = true,
+                modifier = Modifier.weight(1f, fill = false)
+            ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.LocationOn,
-                        contentDescription = null,
-                        tint = colors.coral,
-                        modifier = Modifier.size(16.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(
+                                when {
+                                    state.isDemoMode -> colors.butter
+                                    colors.isNight -> colors.sage
+                                    else -> colors.sageDeep
+                                }
+                            )
                     )
                     Text(
                         text = if (state.isDemoMode) "Couple Map • Demo" else "Couple Map • Live",
                         color = colors.text,
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.ExtraBold
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
             if (!hasLocationPerm) {
+                Spacer(modifier = Modifier.width(8.dp))
                 ClayPill(
                     containerColor = colors.butter,
                     borderColor = colors.butterDeep,
+                    lipColor = colors.butterDeep,
+                    modifier = Modifier.defaultMinSize(minHeight = 44.dp),
                     onClick = {
                         permLauncher.launch(
                             arrayOf(
@@ -407,13 +425,15 @@ fun LocationScreen(
                         )
                     }
                 ) {
-                    Text(
-                        text = "Enable GPS",
-                        color = Color(0xFF4A3928),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "Enable GPS",
+                            color = Color(0xFF4A3928),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                        )
+                    }
                 }
             }
         }
@@ -429,7 +449,7 @@ fun LocationScreen(
         ) {
             Column(
                 modifier = Modifier.align(Alignment.End),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 AnimatedVisibility(
@@ -438,66 +458,80 @@ fun LocationScreen(
                     exit = fadeOut() + scaleOut(targetScale = 0.85f)
                 ) {
                     Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                        horizontalAlignment = Alignment.End,
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .shadow(6.dp, CircleShape)
-                                .clip(CircleShape)
-                                .background(if (focusTarget == MapFocusTarget.PARTNER) colors.coral else colors.surface)
-                                .border(2.dp, if (focusTarget == MapFocusTarget.PARTNER) colors.surface else colors.border, CircleShape)
-                                .clickable(
-                                    enabled = partnerLatLng != null,
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null
-                                ) {
+                        ClayPill(
+                            borderColor = if (focusTarget == MapFocusTarget.PARTNER) colors.coral else colors.chromeBorder,
+                            onClick = if (partnerLatLng != null) {
+                                {
                                     focusMenuOpen = false
                                     applyFocus(MapFocusTarget.PARTNER)
-                                },
-                            contentAlignment = Alignment.Center
+                                }
+                            } else null,
+                            modifier = Modifier.defaultMinSize(minHeight = 44.dp)
                         ) {
-                            ClayAvatarBadge(role = state.partner.role, size = 34.dp)
+                            Row(
+                                modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = state.partner.name,
+                                    color = if (focusTarget == MapFocusTarget.PARTNER) colors.coral else colors.text,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                ClayAvatarBadge(role = state.partner.role, size = 26.dp)
+                            }
                         }
 
-                        Box(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .shadow(6.dp, CircleShape)
-                                .clip(CircleShape)
-                                .background(if (focusTarget == MapFocusTarget.ME) colors.coral else colors.surface)
-                                .border(2.dp, if (focusTarget == MapFocusTarget.ME) colors.surface else colors.border, CircleShape)
-                                .clickable(
-                                    enabled = myLatLng != null,
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null
-                                ) {
+                        ClayPill(
+                            borderColor = if (focusTarget == MapFocusTarget.ME) colors.coral else colors.chromeBorder,
+                            onClick = if (myLatLng != null) {
+                                {
                                     focusMenuOpen = false
                                     applyFocus(MapFocusTarget.ME)
-                                },
-                            contentAlignment = Alignment.Center
+                                }
+                            } else null,
+                            modifier = Modifier.defaultMinSize(minHeight = 44.dp)
                         ) {
-                            ClayAvatarBadge(role = state.me.role, size = 34.dp)
+                            Row(
+                                modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "Me",
+                                    color = if (focusTarget == MapFocusTarget.ME) colors.coral else colors.text,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                ClayAvatarBadge(role = state.me.role, size = 26.dp)
+                            }
                         }
 
-                        Surface(
+                        ClayPill(
+                            containerColor = if (focusTarget == MapFocusTarget.BOTH) colors.coral else colors.chrome,
+                            borderColor = if (focusTarget == MapFocusTarget.BOTH) colors.coralDeep else colors.chromeBorder,
+                            lipColor = if (focusTarget == MapFocusTarget.BOTH) colors.coralDeep else colors.lip,
                             onClick = {
                                 focusMenuOpen = false
                                 applyFocus(MapFocusTarget.BOTH)
                             },
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (focusTarget == MapFocusTarget.BOTH) colors.coral else colors.surface,
-                            border = BorderStroke(1.5.dp, if (focusTarget == MapFocusTarget.BOTH) colors.coralDeep else colors.border),
-                            shadowElevation = 6.dp
+                            modifier = Modifier.defaultMinSize(minHeight = 44.dp)
                         ) {
-                            Text(
-                                text = "Both",
-                                color = if (focusTarget == MapFocusTarget.BOTH) Color(0xFFFFFBF5) else colors.text,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                            )
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                            ) {
+                                Text(
+                                    text = "Both",
+                                    color = if (focusTarget == MapFocusTarget.BOTH) Color(0xFFFFFBF5) else colors.text,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
                         }
                     }
                 }
@@ -508,39 +542,58 @@ fun LocationScreen(
                 )
             }
 
-            ClayCard(stitched = true, modifier = Modifier.fillMaxWidth()) {
+            ClayCard(stitched = true, showLip = true, modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
                             Text(
                                 text = "LIVE DISTANCE",
                                 color = colors.subtext,
-                                fontSize = 10.sp,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = 0.8.sp
+                                letterSpacing = 0.7.sp
                             )
-                            Text(
-                                text = if (state.hasBothLocations) {
-                                    "${GeoUtils.formatDistance(state.distanceKm)} apart"
-                                } else {
-                                    "Waiting for GPS"
-                                },
-                                color = colors.text,
-                                fontSize = 22.sp,
-                                fontWeight = FontWeight.Black
-                            )
+                            if (state.hasBothLocations) {
+                                Row(
+                                    verticalAlignment = Alignment.Bottom,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = GeoUtils.formatDistance(state.distanceKm),
+                                        color = colors.text,
+                                        style = CloseByType.display.copy(fontSize = 28.sp, lineHeight = 32.sp)
+                                    )
+                                    Text(
+                                        text = "apart",
+                                        color = colors.subtext,
+                                        style = CloseByType.body,
+                                        modifier = Modifier.padding(bottom = 3.dp)
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    text = "Waiting for GPS",
+                                    color = colors.text,
+                                    fontSize = 22.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
                         }
 
-                        ClayPrimaryButton(text = "Refresh", onClick = onRefresh)
+                        ClayPrimaryButton(
+                            text = "Refresh",
+                            leadingIcon = Icons.Rounded.Refresh,
+                            onClick = onRefresh
+                        )
                     }
 
                     val isLow = state.partner.batteryLevel <= 20
@@ -550,27 +603,56 @@ fun LocationScreen(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(18.dp))
                             .background(colors.surfaceAlt)
+                            .border(BorderStroke(1.dp, colors.border), RoundedCornerShape(18.dp))
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = if (state.partner.isCharging) {
-                                Icons.Rounded.BatteryChargingFull
-                            } else {
-                                Icons.Rounded.BatteryFull
-                            },
-                            contentDescription = null,
-                            tint = if (isLow) colors.coral else colors.sageDeep,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
+                        ClayAvatarBadge(role = state.partner.role, size = 34.dp)
+                        Spacer(modifier = Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "${state.partner.name}'s Battery",
-                                color = colors.text,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = state.partner.name,
+                                    color = colors.text,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = colors.surface
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(6.dp)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    when {
+                                                        state.partner.isFree && colors.isNight -> colors.sage
+                                                        state.partner.isFree -> colors.sageDeep
+                                                        else -> colors.coral
+                                                    }
+                                                )
+                                        )
+                                        Text(
+                                            text = if (state.partner.isFree) "Free" else "Working",
+                                            color = colors.text,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                    }
+                                }
+                            }
                             val statusLabel = when {
                                 state.partner.isCharging -> "Charging"
                                 isLow -> "Low Battery"
@@ -579,32 +661,48 @@ fun LocationScreen(
                             Text(
                                 text = "$statusLabel • ${DateUtils.formatRelativeTime(state.partner.lastUpdatedMillis)}",
                                 color = if (isLow) colors.coral else colors.subtext,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .width(64.dp)
-                                .height(10.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(colors.border)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxHeight()
-                                    .fillMaxWidth((state.partner.batteryLevel / 100f).coerceIn(0.05f, 1f))
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(barColor)
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold
                             )
                         }
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "${state.partner.batteryLevel}%",
-                            color = if (isLow) colors.coral else colors.text,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Black
-                        )
+                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (state.partner.isCharging) {
+                                        Icons.Rounded.BatteryChargingFull
+                                    } else {
+                                        Icons.Rounded.BatteryFull
+                                    },
+                                    contentDescription = null,
+                                    tint = if (isLow) colors.coral else colors.sageDeep,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = "${state.partner.batteryLevel}%",
+                                    color = if (isLow) colors.coral else colors.text,
+                                    style = CloseByType.captionBold.copy(fontSize = 13.sp, fontFeatureSettings = "tnum")
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .width(56.dp)
+                                    .height(7.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(colors.border)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .fillMaxWidth((state.partner.batteryLevel / 100f).coerceIn(0.06f, 1f))
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(barColor)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -619,8 +717,8 @@ private fun ClayCrosshairButton(
 ) {
     val colors = CloseByTheme.colors
     val shape = RoundedCornerShape(16.dp)
-    val base = if (colors.isNight) Color(0xFF42362E) else Color(0xFFF3E9DE)
-    val lip = if (colors.isNight) Color(0xFF28201A) else Color(0xFFCDB9A3)
+    val base = colors.chrome
+    val lip = colors.lip
     val iconColor = if (active) colors.coral else colors.text
 
     // Matte sculpted clay slab (zero gloss) matching FloatingClayNavBar
@@ -642,7 +740,7 @@ private fun ClayCrosshairButton(
                 .padding(bottom = 3.5.dp)
                 .clip(shape)
                 .background(base)
-                .border(BorderStroke(1.5.dp, if (active) colors.coral else colors.border), shape),
+                .border(BorderStroke(1.5.dp, if (active) colors.coral else colors.chromeBorder), shape),
             contentAlignment = Alignment.Center
         ) {
             ComposeCanvas(modifier = Modifier.size(22.dp)) {
@@ -715,16 +813,19 @@ private fun createTeardropPinBitmap(context: Context, role: PartnerRole): Bitmap
 
     val resId = if (role == PartnerRole.BOY) R.drawable.avatar_boy else R.drawable.avatar_girl
     val src = BitmapFactory.decodeResource(context.resources, resId)
-    val clipPath = Path().apply { addCircle(cx, cy, r, Path.Direction.CW) }
-    canvas.save()
-    canvas.clipPath(clipPath)
-    canvas.drawBitmap(
-        src,
-        null,
-        Rect((cx - r).toInt(), (cy - r).toInt(), (cx + r).toInt(), (cy + r).toInt()),
-        Paint(Paint.FILTER_BITMAP_FLAG)
-    )
-    canvas.restore()
+    if (src != null) {
+        val clipPath = Path().apply { addCircle(cx, cy, r, Path.Direction.CW) }
+        canvas.save()
+        canvas.clipPath(clipPath)
+        canvas.drawBitmap(
+            src,
+            null,
+            Rect((cx - r).toInt(), (cy - r).toInt(), (cx + r).toInt(), (cy + r).toInt()),
+            Paint(Paint.FILTER_BITMAP_FLAG)
+        )
+        canvas.restore()
+        src.recycle()
+    }
 
     return bitmap
 }

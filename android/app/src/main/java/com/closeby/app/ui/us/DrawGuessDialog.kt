@@ -11,7 +11,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +23,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,8 +40,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -63,7 +66,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -77,8 +79,10 @@ import com.closeby.app.data.model.DrawGuessStatus
 import com.closeby.app.ui.room.rememberDecodedBase64Bitmap
 import com.closeby.app.ui.theme.ClayAvatarBadge
 import com.closeby.app.ui.theme.ClayCard
+import com.closeby.app.ui.theme.ClayIconButton
 import com.closeby.app.ui.theme.ClayPrimaryButton
 import com.closeby.app.ui.theme.CloseByTheme
+import com.closeby.app.ui.theme.CloseByType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -137,28 +141,29 @@ fun DrawGuessDialog(
     ) {
         ClayCard(
             stitched = true,
+            showLip = true,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 18.dp)
+                .fillMaxHeight(0.88f)
+                .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
             Column(
                 modifier = Modifier
-                    .verticalScroll(rememberScrollState())
+                    .fillMaxSize()
                     .padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Header
+                // Pinned Header
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                         Text(
                             text = "Draw & Guess",
                             color = colors.text,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Black
+                            style = CloseByType.title
                         )
                         Text(
                             text = when {
@@ -170,14 +175,24 @@ fun DrawGuessDialog(
                                 else -> "Waiting for ${state.partner.name} to guess"
                             },
                             color = colors.subtext,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
+                            style = CloseByType.caption
                         )
                     }
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Close", tint = colors.text)
-                    }
+                    ClayIconButton(
+                        icon = Icons.Rounded.Close,
+                        contentDescription = "Close",
+                        onClick = onDismiss
+                    )
                 }
+
+                // Scrollable Middle Zone
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
 
                 if (activeRound != null) {
                     val cat = DrawGuessCategory.fromName(activeRound.category)
@@ -191,6 +206,7 @@ fun DrawGuessDialog(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(
+                            modifier = Modifier.weight(1f).padding(end = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -199,7 +215,9 @@ fun DrawGuessDialog(
                                 text = "By ${activeRound.drawerName.ifBlank { state.partner.name }}",
                                 color = colors.text,
                                 fontSize = 12.sp,
-                                fontWeight = FontWeight.ExtraBold
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         Surface(
@@ -284,15 +302,17 @@ fun DrawGuessDialog(
                                         shape = RoundedCornerShape(12.dp),
                                         color = if (revealed) colors.butter else colors.surfaceAlt,
                                         border = BorderStroke(1.2.dp, if (revealed) colors.butterDeep else colors.border),
-                                        modifier = Modifier.fillMaxWidth()
+                                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 44.dp)
                                     ) {
-                                        Text(
-                                            text = if (revealed) "Hint ${idx + 1}: $h" else "Tap to reveal Hint ${idx + 1} 💡",
-                                            color = if (revealed) Color(0xFF4A3928) else colors.text,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)
-                                        )
+                                        Box(contentAlignment = Alignment.CenterStart) {
+                                            Text(
+                                                text = if (revealed) "Hint ${idx + 1}: $h" else "Tap to reveal Hint ${idx + 1} 💡",
+                                                color = if (revealed) Color(0xFF4A3928) else colors.text,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -311,16 +331,6 @@ fun DrawGuessDialog(
                                 focusedBorderColor = colors.coral,
                                 unfocusedBorderColor = colors.border
                             ),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-
-                        ClayPrimaryButton(
-                            text = "Submit Guess (${3 - activeRound.guesses.size} left)",
-                            enabled = guessInput.isNotBlank(),
-                            onClick = {
-                                onSubmitGuess(activeRound, guessInput)
-                                guessInput = ""
-                            },
                             modifier = Modifier.fillMaxWidth()
                         )
                     } else {
@@ -363,15 +373,18 @@ fun DrawGuessDialog(
                                 onClick = { selectedCategory = cat },
                                 shape = RoundedCornerShape(999.dp),
                                 color = if (active) colors.coralDeep else colors.surfaceAlt,
-                                border = BorderStroke(1.2.dp, if (active) colors.coralDeep else colors.border)
+                                border = BorderStroke(1.2.dp, if (active) colors.coralDeep else colors.border),
+                                modifier = Modifier.defaultMinSize(minHeight = 44.dp)
                             ) {
-                                Text(
-                                    text = "${cat.emoji} ${cat.label}",
-                                    color = if (active) Color(0xFFFFFBF5) else colors.text,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp)
-                                )
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = "${cat.emoji} ${cat.label}",
+                                        color = if (active) Color(0xFFFFFBF5) else colors.text,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -386,20 +399,19 @@ fun DrawGuessDialog(
                             .border(BorderStroke(2.dp, colors.border), RoundedCornerShape(22.dp))
                             .onSizeChanged { canvasSize = it }
                             .pointerInput(brushColor, brushIdx) {
-                                detectDragGestures(
-                                    onDragStart = { activePoints = listOf(it) },
-                                    onDrag = { change, _ ->
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                    down.consume()
+                                    activePoints = listOf(down.position)
+                                    drag(down.id) { change ->
                                         change.consume()
                                         activePoints = activePoints + change.position
-                                    },
-                                    onDragEnd = {
-                                        if (activePoints.isNotEmpty()) {
-                                            strokes.add(DgStroke(brushColor, DG_BRUSH_SIZES[brushIdx], activePoints))
-                                        }
-                                        activePoints = emptyList()
-                                    },
-                                    onDragCancel = { activePoints = emptyList() }
-                                )
+                                    }
+                                    if (activePoints.isNotEmpty()) {
+                                        strokes.add(DgStroke(brushColor, DG_BRUSH_SIZES[brushIdx], activePoints))
+                                    }
+                                    activePoints = emptyList()
+                                }
                             }
                     ) {
                         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -432,10 +444,9 @@ fun DrawGuessDialog(
                         }
                     }
 
-                    // Palette (44dp touch targets; cream swatch labeled as eraser)
+                    // Palette (weight(1f) 44dp touch cells around 34dp swatches; cream swatch labeled as eraser)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         DG_PALETTE.forEach { swatch ->
@@ -443,9 +454,12 @@ fun DrawGuessDialog(
                             val isEraser = swatch == Color(0xFFFFFBF5)
                             Box(
                                 modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(CircleShape)
-                                    .clickable { brushColor = swatch },
+                                    .weight(1f)
+                                    .height(44.dp)
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null
+                                    ) { brushColor = swatch },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Box(
@@ -507,30 +521,21 @@ fun DrawGuessDialog(
                                 }
                             }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             val canEdit = strokes.isNotEmpty() && !isSending
-                            IconButton(
-                                onClick = { if (strokes.isNotEmpty()) strokes.removeAt(strokes.lastIndex) },
+                            ClayIconButton(
+                                icon = Icons.AutoMirrored.Rounded.Undo,
+                                contentDescription = "Undo",
                                 enabled = canEdit,
-                                modifier = Modifier.size(46.dp)
-                            ) {
-                                Icon(
-                                    Icons.AutoMirrored.Rounded.Undo,
-                                    contentDescription = "Undo",
-                                    tint = colors.text.copy(alpha = if (canEdit) 1f else 0.35f)
-                                )
-                            }
-                            IconButton(
-                                onClick = { strokes.clear() },
+                                onClick = { if (strokes.isNotEmpty()) strokes.removeAt(strokes.lastIndex) }
+                            )
+                            ClayIconButton(
+                                icon = Icons.Rounded.Refresh,
+                                contentDescription = "Clear",
                                 enabled = canEdit,
-                                modifier = Modifier.size(46.dp)
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Refresh,
-                                    contentDescription = "Clear",
-                                    tint = colors.coral.copy(alpha = if (canEdit) 1f else 0.35f)
-                                )
-                            }
+                                tint = colors.coral,
+                                onClick = { strokes.clear() }
+                            )
                         }
                     }
 
@@ -582,28 +587,6 @@ fun DrawGuessDialog(
                             modifier = Modifier.weight(1f)
                         )
                     }
-
-                    ClayPrimaryButton(
-                        text = if (isSending) "Sending..." else "Send Drawing",
-                        enabled = strokes.isNotEmpty() && answerInput.isNotBlank() && !isSending,
-                        onClick = {
-                            val strokeCopy = strokes.toList()
-                            val cw = canvasSize.width
-                            val ch = canvasSize.height
-                            val ansCopy = answerInput
-                            val catCopy = selectedCategory
-                            val hintsCopy = listOf(hint1, hint2).filter { it.isNotBlank() }
-                            isSending = true
-                            scope.launch {
-                                val bytes = withContext(Dispatchers.Default) {
-                                    renderDgSketchToJpeg(strokeCopy, cw, ch)
-                                }
-                                onCreateRound(bytes, ansCopy, catCopy, hintsCopy)
-                                isSending = false
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    )
                 }
 
                 // Recent Finished Rounds
@@ -677,15 +660,55 @@ fun DrawGuessDialog(
                                 ) {
                                     Text(
                                         text = if (won) "🎉 Passed" else "😅 Missed",
-                                        color = if (won) Color(0xFF23362C) else Color(0xFFFFFBF5),
-                                        fontSize = 10.sp,
+                                        color = if (won) {
+                                            if (colors.isNight) Color(0xFFFFFBF5) else Color(0xFF23362C)
+                                        } else {
+                                            Color(0xFFFFFBF5)
+                                        },
+                                        fontSize = 11.sp,
                                         fontWeight = FontWeight.ExtraBold,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                                     )
                                 }
                             }
                         }
                     }
+                }
+                }
+
+                // Pinned Thumb-Zone Bottom CTA Bar
+                if (activeRound == null) {
+                    ClayPrimaryButton(
+                        text = if (isSending) "Sending..." else "Send Drawing",
+                        enabled = strokes.isNotEmpty() && answerInput.isNotBlank() && !isSending,
+                        onClick = {
+                            val strokeCopy = strokes.toList()
+                            val cw = canvasSize.width
+                            val ch = canvasSize.height
+                            val ansCopy = answerInput
+                            val catCopy = selectedCategory
+                            val hintsCopy = listOf(hint1, hint2).filter { it.isNotBlank() }
+                            isSending = true
+                            scope.launch {
+                                val bytes = withContext(Dispatchers.Default) {
+                                    renderDgSketchToJpeg(strokeCopy, cw, ch)
+                                }
+                                onCreateRound(bytes, ansCopy, catCopy, hintsCopy)
+                                isSending = false
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+                    )
+                } else if (activeRound.drawerRole != state.myRole) {
+                    ClayPrimaryButton(
+                        text = "Submit Guess (${3 - activeRound.guesses.size} left)",
+                        enabled = guessInput.isNotBlank(),
+                        onClick = {
+                            onSubmitGuess(activeRound, guessInput)
+                            guessInput = ""
+                        },
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+                    )
                 }
             }
         }

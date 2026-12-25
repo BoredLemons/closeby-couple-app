@@ -36,7 +36,6 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Rotate90DegreesCw
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -67,8 +66,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.closeby.app.ui.theme.ClayCard
+import com.closeby.app.ui.theme.ClayIconButton
 import com.closeby.app.ui.theme.ClayPrimaryButton
 import com.closeby.app.ui.theme.CloseByTheme
+import com.closeby.app.ui.theme.CloseByType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -143,19 +144,19 @@ fun ClayImageCropDialog(
                         Text(
                             text = title,
                             color = colors.text,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Black
+                            style = CloseByType.title
                         )
                         Text(
                             text = "Drag to pan • Pinch or slide to zoom",
                             color = colors.subtext,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
+                            style = CloseByType.caption
                         )
                     }
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Cancel", tint = colors.text)
-                    }
+                    ClayIconButton(
+                        icon = Icons.Rounded.Close,
+                        contentDescription = "Cancel",
+                        onClick = onDismiss
+                    )
                 }
 
                 // 4:3 tactile clay crop frame
@@ -413,11 +414,11 @@ private fun MatteToolChip(
 ) {
     val colors = CloseByTheme.colors
     val shape = RoundedCornerShape(14.dp)
-    val base = if (colors.isNight) Color(0xFF42362E) else Color(0xFFF3E9DE)
-    val lip = if (colors.isNight) Color(0xFF28201A) else Color(0xFFCDB9A3)
+    val base = colors.chrome
+    val lip = colors.lip
     Box(
         modifier = modifier
-            .height(40.dp)
+            .height(44.dp)
             .clip(shape)
             .background(lip)
             .clickable(
@@ -432,15 +433,15 @@ private fun MatteToolChip(
                 .padding(bottom = 3.dp)
                 .clip(shape)
                 .background(base)
-                .border(BorderStroke(1.2.dp, colors.border), shape),
+                .border(BorderStroke(1.2.dp, colors.chromeBorder), shape),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(icon, contentDescription = label, tint = colors.text, modifier = Modifier.size(16.dp))
+            Icon(icon, contentDescription = label, tint = colors.text, modifier = Modifier.size(17.dp))
             Text(
                 text = " $label",
                 color = colors.text,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.ExtraBold
             )
         }

@@ -7,7 +7,7 @@
 ## Mandatory Agent Rules (Always Follow)
 
 1. **Keep `AGENTS.md` Up To Date:** Whenever you add or change modules, Firestore collections, DataStore keys, widgets, notification channels, build flags, or release conventions, update this file in the same turn/PR.
-2. **Independent UI/UX Review Gate:** For **every** UI/UX change (screens, dialogs, widgets, animations, layout tweaks), ALWAYS dispatch an independent review subagent (`research`) to audit visual hierarchy, spacing, legibility, matte-clay consistency, and ergonomics **before** presenting the finished result to the user.
+2. **Independent UI/UX Review Gate:** For **every** UI/UX change (screens, dialogs, widgets, animations, layout tweaks), follow [UI_UX_DESIGN_SYSTEM.md](UI_UX_DESIGN_SYSTEM.md) (present visual samples before major redesigns) and ALWAYS dispatch an independent review subagent (`research`) to audit against its checklist **before** presenting the finished result to the user.
 3. **Firestore Rules Delegation:** **NEVER** edit `android/firestore.rules` directly. Always delegate rules authoring/changes to the `firestore-rules-author` subagent.
 4. **Battery-First Engineering:**
    - Keep `WorkManager` periodic sync constrained (`NetworkType.CONNECTED`) and skip work early when unpaired/offline.
@@ -22,7 +22,7 @@
    - **Budget:** `$0/month` free tier (Firebase Spark Base64 images under 1 MiB doc limit, GitHub Releases for APKs, Firebase Hosting for `version.json`, OpenFreeMap/OSM for maps). No Cloud Storage or paid APIs (do NOT use CartoDB basemaps that require an API key).
    - **Communication:** Keep user replies short and concise unless asked for detail.
 6. **Production & Deployment Safety:**
-   - `main` = Production only. Do **NOT** push directly to `main` or run `publish_update.ps1` until the user explicitly asks to publish.
+   - `main` = Production only; `develop` = active integration branch (merge feature/UI worktrees into `develop`). Do **NOT** push directly to `main` or run `publish_update.ps1` until the user explicitly asks to publish.
    - Always install debug builds onto the connected Android device via `adb install -r` after `assembleDebug`, and report clearly if install fails or device is missing.
 
 ---
@@ -31,6 +31,7 @@
 
 - `android/` — Native Android app + Firebase config (`firebase.json`, `.firebaserc`, `firestore.rules`, `firestore.indexes.json`, `FIREBASE_SETUP.md`, `hosting_public/`, `assets_dropin/`, `tools/`).
 - `PLAN.md` — Product decisions, phased roadmap, and future backlog.
+- [UI_UX_DESIGN_SYSTEM.md](UI_UX_DESIGN_SYSTEM.md) — Mobile UI/UX design system, matte-clay component standards, `chrome` parity, crowd-proofing rules, ergonomics checklist, and approval/review workflow (aligned with `mobile-app-ui-design`).
 - `ART_STYLE_HANDOFF.md` — 3D felt-and-clay art direction, palette, and prop specs.
 - `SCENE_GENERATION_HANDOFF.md` — Inventory of the 9 unified Barista Café Wing Day/Night WebP diorama pairs (`drawable-nodpi/`).
 - `android/tools/publish_update.ps1` — OTA release script (builds `-PenableDemoMode=false`, uploads APK to GitHub Release `v<versionName>`, writes UTF-8 no-BOM `version.json`, deploys Firebase Hosting).
@@ -71,9 +72,9 @@
 | `ui/auth/FrontDoorLoginScreen.kt` | Front-door diorama login + 6-digit pairing gate. |
 | `ui/location/LocationScreen.kt` | Lazy MapLibre initialization + live OpenFreeMap Liberty map, teardrop pins, distance, battery, refresh. |
 | `ui/permissions/PermissionsSetupDialog.kt` | Guided location, background location, notifications, and battery optimization prompt. |
-| `ui/room/` | `RoomScreen.kt` (scrollable diorama, hotspots, Retro Camera Pic Drop w/ unread dot, Demo POV pill), `RoomSceneEngine.kt`, `BitmapCache.kt` (async downsampled LRU cache), `ClayImageCropDialog.kt`, `LatteArtDialog.kt`, `MoodCalendarDialog.kt`, `PicDropDialog.kt` (Photo/Sketch/Note + `LazyRow` history), `RoomPhotosDialog.kt`. |
-| `ui/theme/` | `Theme.kt`, `ClayComponents.kt`, `ClayNavBar.kt`. |
-| `ui/us/` | `UsScreen.kt` (days together, Albums preview card, Play & Games card, milestones management, pairing/settings, Demo Mode tools + POV switcher), `AlbumsDialog.kt` (Google Photos `Collections`-style 2×3 folder overview + 3-column detail grid + lightbox + owner/clear delete), `DrawGuessDialog.kt` (1:1 sketch canvas, categories, hints, 3-guess rounds, recent history). |
+| `ui/room/` | `RoomScreen.kt` (scrollable diorama, hotspots, Retro Camera Pic Drop w/ breathing unread halo, Demo POV pill, `11sp` status pills & `44dp` popover chips), `RoomSceneEngine.kt`, `BitmapCache.kt` (async downsampled LRU cache), `ClayImageCropDialog.kt` (`chrome` tool chips), `LatteArtDialog.kt` (async cached decode, concise non-truncating buttons), `MoodCalendarDialog.kt` (`44dp` nav/close, coral photo pip, async cached thumbnails), `PicDropDialog.kt` (Photo/Sketch/Note, pinned bottom CTA, `FlowRow` empty state, `weight(1f)` swatches, scroll-safe canvas drag, `LazyRow` history), `RoomPhotosDialog.kt` (3-slot Polaroid thumbnail flipper, async cached decode). |
+| `ui/theme/` | `Theme.kt` (`CloseByColors` w/ `lip`, `chrome`, `chromeBorder` tokens + 4-tier tabular `CloseByType` scale), `ClayComponents.kt` (solid matte `ClayCard` w/ optional lip, `ClayPill` using `chrome` + optional `lipColor`, sculpted press-lip `ClayPrimaryButton`, `44dp` `ClayIconButton`), `ClayNavBar.kt` (`292dp` capsule using `chrome`, `11sp` labels). |
+| `ui/us/` | `UsScreen.kt` (tabular days together, Albums preview card, Play & Games card, milestones w/ `NEXT` badge & overflow delete dialog, guided empty state, collapsible Demo Lab accordion + POV switcher), `AlbumsDialog.kt` (Collections overview w/ featured `All Memories` banner, 2×2 mini-collage folder covers, filterable 3-col grid + lightbox + owner/clear delete), `DrawGuessDialog.kt` (1:1 scroll-safe sketch canvas, `weight(1f)` swatches, `ClayIconButton` undo/clear/close, categories, hints, 3-guess rounds, recent history). |
 | `util/` | `DateUtils.kt`, `GeoUtils.kt`, `PairingCodeUtils.kt`. |
 | `widget/` | `DistanceBatteryWidget.kt` (4×2), `AnniversaryWidget.kt` (1×1), `PicDropWidget.kt` (1×1 resizable, clay frame, `Fit` for sketches), `DaysTogetherWidget.kt` (1×1), `WidgetMapTileRenderer.kt` (OpenFreeMap `MapSnapshotter` + OSM fallback), `WidgetUpdater.kt`. |
 | `worker/SyncWorker.kt` | Network-constrained periodic `CoroutineWorker` + on-demand immediate sync. |
@@ -101,10 +102,10 @@ Default deny catch-all. Private couple data requires `request.auth.uid in couple
 
 | Widget | Default Size | `updatePeriodMillis` | Tap Target & Behavior |
 | --- | --- | --- | --- |
-| `DistanceBatteryWidget` | 4×2 (resizable) | `0` (pushed via `SyncWorker`/app) | Opens `Location` tab; refresh icon triggers `SyncWorker.enqueueImmediateSync()`. Background uses OpenFreeMap Liberty snapshot (`MapSnapshotter` with OSM fallback) under soft Day/Night clay scrim. Shows partner Free/Busy badge & battery. |
-| `PicDropWidget` | 1×1 (resizable to 2×2+) | `0` (pushed via `SyncWorker`/live app) | Framed inside a clay card border. **Sketches** use `ContentScale.Fit` on warm cream so they resize without clipping; **Photos** use `Crop`; **Notes** use sticky card color. Opens `Room` + `pic_drop` modal. |
-| `AnniversaryWidget` | 1×1 (resizable) | `21600000` (6h) | Compact icon + coral days-left count + 1-line title. Opens `Us` tab. |
-| `DaysTogetherWidget` | 1×1 (resizable) | `21600000` (6h) | Compact coral heart + bold days-together count. Opens `Us` tab. |
+| `DistanceBatteryWidget` | 4×2 (resizable) | `0` (pushed via `SyncWorker`/app) | Opens `Location` tab; refresh icon (`44dp`) triggers `SyncWorker.enqueueImmediateSync()`. Background uses OpenFreeMap Liberty snapshot (`MapSnapshotter` with OSM fallback) under soft Day/Night clay scrim. Clean header (partner Free/Busy badge left, time + refresh right), cream-ringed avatars, `13sp` distance pill & battery bar (Night Lamp parity). |
+| `PicDropWidget` | 1×1 (resizable to 2×2+) | `0` (pushed via `SyncWorker`/live app) | Framed inside a matte clay-lip card border (`6dp`/`8dp` bottom lip padding). **Sketches** use `ContentScale.Fit` on warm cream so they resize without clipping; **Photos** use `Crop`; **Notes** use sticky card color. Opens `Room` + `pic_drop` modal. |
+| `AnniversaryWidget` | 1×1 (resizable) | `21600000` (6h) | Compact icon + coral days-left count + 1-line `10sp` title on unified clay-lip card (Night Lamp parity). Opens `Us` tab. |
+| `DaysTogetherWidget` | 1×1 (resizable) | `21600000` (6h) | Compact coral heart + bold days-together count + `10sp` `DAYS` label on unified clay-lip card (Night Lamp parity). Opens `Us` tab. |
 
 ---
 

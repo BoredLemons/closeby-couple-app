@@ -1,8 +1,6 @@
 package com.closeby.app.ui.room
 
-import android.graphics.BitmapFactory
 import android.net.Uri
-import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -26,7 +24,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.LocalCafe
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -40,7 +37,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -50,8 +46,10 @@ import com.closeby.app.data.model.CoupleRoomState
 import com.closeby.app.data.model.PartnerRole
 import com.closeby.app.ui.theme.ClayAvatarBadge
 import com.closeby.app.ui.theme.ClayCard
+import com.closeby.app.ui.theme.ClayIconButton
 import com.closeby.app.ui.theme.ClayPrimaryButton
 import com.closeby.app.ui.theme.CloseByTheme
+import com.closeby.app.ui.theme.CloseByType
 import com.closeby.app.util.DateUtils
 
 /**
@@ -71,13 +69,7 @@ fun LatteArtPhotoDialog(
     var captionDraft by remember(post.caption) { mutableStateOf(post.caption) }
     var pendingCropUri by remember { mutableStateOf<Uri?>(null) }
 
-    val decodedBitmap = remember(post.imageBase64) {
-        if (post.imageBase64.isBlank()) null
-        else runCatching {
-            val bytes = Base64.decode(post.imageBase64, Base64.DEFAULT)
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-        }.getOrNull()
-    }
+    val decodedBitmap = rememberDecodedBase64Bitmap(post.imageBase64, targetSizePx = 600)
 
     val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -117,6 +109,7 @@ fun LatteArtPhotoDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -138,8 +131,7 @@ fun LatteArtPhotoDialog(
                             Text(
                                 text = "Today's Pour",
                                 color = colors.text,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Black
+                                style = CloseByType.title
                             )
                             Text(
                                 text = if (post.updatedAtMillis > 0L) {
@@ -148,14 +140,15 @@ fun LatteArtPhotoDialog(
                                     "Tap below to share a fresh pour!"
                                 },
                                 color = colors.subtext,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
+                                style = CloseByType.caption
                             )
                         }
                     }
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Close", tint = colors.text)
-                    }
+                    ClayIconButton(
+                        icon = Icons.Rounded.Close,
+                        contentDescription = "Close",
+                        onClick = onDismiss
+                    )
                 }
 
                 Box(
@@ -229,7 +222,7 @@ fun LatteArtPhotoDialog(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         ClayPrimaryButton(
-                            text = "Save Caption",
+                            text = "Save",
                             onClick = { onSaveCaption(captionDraft) },
                             enabled = canSaveCaption,
                             containerColor = colors.surfaceAlt,
@@ -238,7 +231,7 @@ fun LatteArtPhotoDialog(
                             modifier = Modifier.weight(1f)
                         )
                         ClayPrimaryButton(
-                            text = if (decodedBitmap != null) "Replace Photo" else "Upload Photo",
+                            text = if (decodedBitmap != null) "Replace" else "Upload",
                             onClick = {
                                 photoPicker.launch(
                                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -288,6 +281,7 @@ fun LatteArtCommentDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
+                            modifier = Modifier.weight(1f).padding(end = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -312,18 +306,18 @@ fun LatteArtCommentDialog(
                                         "Leave a sweet note about the pour!"
                                     },
                                     color = Color(0xFF7B6345),
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold
+                                    style = CloseByType.caption
                                 )
                             }
                         }
-                        IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = "Close",
-                                tint = Color(0xFF46372E)
-                            )
-                        }
+                        ClayIconButton(
+                            icon = Icons.Rounded.Close,
+                            contentDescription = "Close",
+                            tint = Color(0xFF46372E),
+                            containerColor = Color(0x337B6345),
+                            borderColor = colors.butterDeep,
+                            onClick = onDismiss
+                        )
                     }
 
                     if (editing) {

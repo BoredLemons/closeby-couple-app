@@ -77,6 +77,9 @@
   - Constrained `SyncWorker` (`NetworkType.CONNECTED`), lightweight `fetchBackgroundSyncSnapshot()`, throttled telemetry writes, lifecycle-aware `MainViewModel`/`MainScreen`, lazy MapLibre init, async LRU `BitmapCache` + `LazyRow` thumbnails, `RGB_565` widget bitmaps & `GlanceAppWidgetManager` guards, startup notification spam fix.
   - Repository guidelines & mandatory UI/UX review gate codified in [AGENTS.md](AGENTS.md).
 
+- **UI/UX Design System & Polish Pass (Completed — `develop` branch):**
+  - Codified permanent rules in [UI_UX_DESIGN_SYSTEM.md](UI_UX_DESIGN_SYSTEM.md) (4-tier tabular `CloseByType`, matte `chrome`/`lip` floating-control parity, `44–48dp` ergonomics, crowd-proofed rows, scroll-safe canvas drags, Night Lamp contrast, and pre-merge review gate).
+
 - **Albums (Completed — local build):**
   - Accessible from the **Albums** card on `Us` (`AlbumsDialog.kt`) as a symmetrical 2×3 Google Photos `Collections`-style folder overview (`All Memories`, `Polaroids`, `Shelf Frame`, `Today's Pour`, `Moods`, `Pic Drop`), 3-column async downsampled detail grid, pagination for older moods, full-screen clay lightbox, owner-only delete for `Moods`/`Pic Drop`, and clear-photo confirm for shared slots.
 - **Draw & Guess (Completed — local build, pending `firestore.rules` deploy):**

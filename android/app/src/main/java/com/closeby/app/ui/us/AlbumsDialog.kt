@@ -12,13 +12,13 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -31,7 +31,6 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,8 +58,10 @@ import com.closeby.app.data.model.PicDropType
 import com.closeby.app.ui.room.rememberDecodedBase64Bitmap
 import com.closeby.app.ui.theme.ClayAvatarBadge
 import com.closeby.app.ui.theme.ClayCard
+import com.closeby.app.ui.theme.ClayIconButton
 import com.closeby.app.ui.theme.ClayPrimaryButton
 import com.closeby.app.ui.theme.CloseByTheme
+import com.closeby.app.ui.theme.CloseByType
 import com.closeby.app.util.DateUtils
 
 enum class AlbumFilter(val label: String, val emptyEmoji: String) {
@@ -267,6 +268,7 @@ fun AlbumsDialog(
                 val currentFolder = activeCollection
                 if (currentFolder == null) {
                     // LEVEL 1: Google Photos "Collections"-style folder overview
+                    val categoryFolders = remember { COLLECTION_FOLDERS.filter { it != AlbumFilter.ALL } }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -276,34 +278,19 @@ fun AlbumsDialog(
                             Text(
                                 text = "Collections",
                                 color = colors.text,
-                                fontSize = 19.sp,
-                                fontWeight = FontWeight.Black
+                                style = CloseByType.title
                             )
                             Text(
                                 text = "${allItems.size} shared ${if (allItems.size == 1) "item" else "items"}",
                                 color = colors.subtext,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
+                                style = CloseByType.caption
                             )
                         }
-                        Surface(
-                            onClick = { activeCollection = AlbumFilter.ALL },
-                            shape = RoundedCornerShape(999.dp),
-                            color = colors.surfaceAlt,
-                            border = BorderStroke(1.2.dp, colors.border)
-                        ) {
-                            Text(
-                                text = "View all",
-                                color = colors.text,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(4.dp))
-                        IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Close Collections", tint = colors.text)
-                        }
+                        ClayIconButton(
+                            icon = Icons.Rounded.Close,
+                            contentDescription = "Close Collections",
+                            onClick = onDismiss
+                        )
                     }
 
                     LazyVerticalGrid(
@@ -313,12 +300,58 @@ fun AlbumsDialog(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
                     ) {
-                        items(COLLECTION_FOLDERS, key = { it.name }) { folder ->
-                            val folderItems = if (folder == AlbumFilter.ALL) allItems else groupedByFilter[folder].orEmpty()
+                        // Featured full-width All Memories banner with 2×2 mini-collage
+                        item(span = { GridItemSpan(2) }) {
+                            ClayCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                cornerRadius = 20.dp,
+                                containerColor = colors.surfaceAlt,
+                                borderColor = colors.border,
+                                showLip = true,
+                                onClick = { activeCollection = AlbumFilter.ALL }
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    CollageThumbnailBox(
+                                        items = allItems.take(4),
+                                        emptyEmoji = AlbumFilter.ALL.emptyEmoji,
+                                        modifier = Modifier.size(64.dp),
+                                        cornerRadius = 14.dp
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = AlbumFilter.ALL.label,
+                                            color = colors.text,
+                                            style = CloseByType.bodyBold
+                                        )
+                                        Text(
+                                            text = "${allItems.size} ${if (allItems.size == 1) "item" else "items"} across your room",
+                                            color = colors.subtext,
+                                            style = CloseByType.caption
+                                        )
+                                    }
+                                    Text(
+                                        text = "→",
+                                        color = colors.coral,
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        modifier = Modifier.padding(end = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        items(categoryFolders, key = { it.name }) { folder ->
+                            val folderItems = groupedByFilter[folder].orEmpty()
                             AlbumCollectionCard(
                                 folder = folder,
                                 count = folderItems.size,
-                                coverItem = folderItems.firstOrNull(),
+                                previewItems = folderItems.take(4),
                                 onClick = { activeCollection = folder }
                             )
                         }
@@ -333,37 +366,32 @@ fun AlbumsDialog(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        IconButton(
-                            onClick = { activeCollection = null },
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "Back to Collections",
-                                tint = colors.text
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f).padding(horizontal = 4.dp)) {
+                        ClayIconButton(
+                            icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back to Collections",
+                            onClick = { activeCollection = null }
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = currentFolder.label,
                                 color = colors.text,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Black,
+                                style = CloseByType.title,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = "${folderItems.size} ${if (folderItems.size == 1) "item" else "items"}",
                                 color = colors.subtext,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
+                                style = CloseByType.caption
                             )
                         }
-                        IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Close Collections", tint = colors.text)
-                        }
+                        ClayIconButton(
+                            icon = Icons.Rounded.Close,
+                            contentDescription = "Close Collections",
+                            onClick = onDismiss
+                        )
                     }
 
                     if (folderItems.isEmpty()) {
@@ -479,24 +507,102 @@ fun AlbumsDialog(
 }
 
 @Composable
+private fun CollageThumbnailBox(
+    items: List<AlbumItem>,
+    emptyEmoji: String,
+    modifier: Modifier = Modifier,
+    cornerRadius: androidx.compose.ui.unit.Dp = 14.dp
+) {
+    val colors = CloseByTheme.colors
+    val shape = RoundedCornerShape(cornerRadius)
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(if (items.size == 1 && items.first().isSketch) Color(0xFFFFFBF5) else colors.surface)
+            .border(BorderStroke(1.dp, colors.border), shape),
+        contentAlignment = Alignment.Center
+    ) {
+        when {
+            items.isEmpty() -> Text(text = emptyEmoji, fontSize = 30.sp)
+            items.size == 1 -> {
+                val item = items.first()
+                val bmp = rememberDecodedBase64Bitmap(item.imageBase64, targetSizePx = 280)
+                if (bmp != null) {
+                    Image(
+                        bitmap = bmp,
+                        contentDescription = item.areaLabel,
+                        contentScale = if (item.isSketch) ContentScale.Fit else ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+            else -> {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        CollageCell(items.getOrNull(0), Modifier.weight(1f).fillMaxHeight())
+                        CollageCell(items.getOrNull(1), Modifier.weight(1f).fillMaxHeight())
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        CollageCell(items.getOrNull(2), Modifier.weight(1f).fillMaxHeight())
+                        CollageCell(items.getOrNull(3), Modifier.weight(1f).fillMaxHeight())
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CollageCell(item: AlbumItem?, modifier: Modifier = Modifier) {
+    val colors = CloseByTheme.colors
+    Box(
+        modifier = modifier.background(
+            when {
+                item == null -> colors.surfaceAlt
+                item.isSketch -> Color(0xFFFFFBF5)
+                else -> colors.surface
+            }
+        ),
+        contentAlignment = Alignment.Center
+    ) {
+        if (item != null) {
+            val bmp = rememberDecodedBase64Bitmap(item.imageBase64, targetSizePx = 140)
+            if (bmp != null) {
+                Image(
+                    bitmap = bmp,
+                    contentDescription = item.areaLabel,
+                    contentScale = if (item.isSketch) ContentScale.Fit else ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun AlbumCollectionCard(
     folder: AlbumFilter,
     count: Int,
-    coverItem: AlbumItem?,
+    previewItems: List<AlbumItem>,
     onClick: () -> Unit
 ) {
     val colors = CloseByTheme.colors
-    val coverBmp = rememberDecodedBase64Bitmap(coverItem?.imageBase64 ?: "", targetSizePx = 280)
-    val coverBg = when {
-        coverItem?.isSketch == true -> Color(0xFFFFFBF5)
-        else -> colors.surface
-    }
 
     ClayCard(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = 20.dp,
         containerColor = colors.surfaceAlt,
         borderColor = colors.border,
+        showLip = true,
         onClick = onClick
     ) {
         Column(
@@ -506,28 +612,12 @@ private fun AlbumCollectionCard(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(1f)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(coverBg)
-                    .border(BorderStroke(1.dp, colors.border), RoundedCornerShape(14.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                when {
-                    coverItem == null -> Text(
-                        text = folder.emptyEmoji,
-                        fontSize = 32.sp
-                    )
-                    coverBmp != null -> Image(
-                        bitmap = coverBmp,
-                        contentDescription = folder.label,
-                        contentScale = if (coverItem.isSketch) ContentScale.Fit else ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-            }
+            CollageThumbnailBox(
+                items = previewItems,
+                emptyEmoji = folder.emptyEmoji,
+                modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+                cornerRadius = 14.dp
+            )
 
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -545,8 +635,7 @@ private fun AlbumCollectionCard(
                 Text(
                     text = "$count ${if (count == 1) "item" else "items"}",
                     color = colors.subtext,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    style = CloseByType.caption,
                     maxLines = 1
                 )
             }
@@ -659,9 +748,11 @@ private fun AlbumLightboxDialog(
                             )
                         }
                     }
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Close", tint = colors.text)
-                    }
+                    ClayIconButton(
+                        icon = Icons.Rounded.Close,
+                        contentDescription = "Close",
+                        onClick = onDismiss
+                    )
                 }
 
                 // Image canvas
@@ -749,12 +840,13 @@ private fun AlbumLightboxDialog(
                                 onClick = { confirmDelete = true },
                                 shape = RoundedCornerShape(14.dp),
                                 color = colors.surfaceAlt,
-                                border = BorderStroke(1.5.dp, colors.coralDeep)
+                                border = BorderStroke(1.5.dp, colors.coralDeep),
+                                modifier = Modifier.defaultMinSize(minHeight = 44.dp)
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.DeleteOutline,
@@ -765,7 +857,7 @@ private fun AlbumLightboxDialog(
                                     Text(
                                         text = if (item.isSharedClear) "Clear photo" else "Delete",
                                         color = colors.coralDeep,
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.ExtraBold
                                     )
                                 }

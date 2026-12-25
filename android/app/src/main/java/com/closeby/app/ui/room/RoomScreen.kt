@@ -3,7 +3,12 @@ package com.closeby.app.ui.room
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -23,6 +28,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -84,6 +90,7 @@ import com.closeby.app.ui.theme.ClayAvatarBadge
 import com.closeby.app.ui.theme.ClayFloatingNote
 import com.closeby.app.ui.theme.ClayPill
 import com.closeby.app.ui.theme.CloseByTheme
+import com.closeby.app.ui.theme.CloseByType
 import com.closeby.app.ui.theme.HeartbeatLine
 import com.closeby.app.util.DateUtils
 import com.closeby.app.util.GeoUtils
@@ -268,15 +275,51 @@ fun RoomScreen(
                         ) { onOpenPicDrop() }
                 ) {
                     if (hasUnreadPicDrop) {
+                        val pulse = rememberInfiniteTransition(label = "picDropUnread")
+                        val haloScale by pulse.animateFloat(
+                            initialValue = 1f,
+                            targetValue = 1.45f,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(durationMillis = 1800, easing = LinearEasing),
+                                repeatMode = RepeatMode.Restart
+                            ),
+                            label = "picDropHaloScale"
+                        )
+                        val haloAlpha by pulse.animateFloat(
+                            initialValue = 0.55f,
+                            targetValue = 0.05f,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(durationMillis = 1800, easing = LinearEasing),
+                                repeatMode = RepeatMode.Restart
+                            ),
+                            label = "picDropHaloAlpha"
+                        )
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
                                 .offset(x = (-2).dp, y = 2.dp)
-                                .size(9.dp)
-                                .clip(CircleShape)
-                                .background(colors.coral)
-                                .border(1.5.dp, Color(0xFFFFFBF5), CircleShape)
-                        )
+                                .size(10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .graphicsLayer {
+                                        scaleX = haloScale
+                                        scaleY = haloScale
+                                        alpha = haloAlpha
+                                    }
+                                    .clip(CircleShape)
+                                    .background(colors.coral)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.coral)
+                                    .border(1.5.dp, Color(0xFFFFFBF5), CircleShape)
+                            )
+                        }
                     }
                 }
 
@@ -543,10 +586,11 @@ fun RoomScreen(
 
             ClayPill(
                 stitched = true,
+                showLip = true,
                 onClick = onOpenMilestones
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -556,32 +600,22 @@ fun RoomScreen(
                             Text(
                                 text = daysTogether.toString(),
                                 color = colors.coral,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Black,
-                                lineHeight = 16.sp
+                                style = CloseByType.metric
                             )
                             Spacer(modifier = Modifier.width(3.dp))
                             Text(
-                                text = "days",
-                                color = colors.text,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            HeartbeatLine(
-                                modifier = Modifier.width(34.dp).height(10.dp),
-                                color = colors.coral
-                            )
-                            Spacer(modifier = Modifier.width(3.dp))
-                            Text(
-                                text = "TOGETHER",
+                                text = "DAYS",
                                 color = colors.subtext,
-                                fontSize = 7.sp,
+                                fontSize = 10.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = 0.8.sp
+                                letterSpacing = 0.6.sp,
+                                modifier = Modifier.padding(bottom = 2.dp)
                             )
                         }
+                        HeartbeatLine(
+                            modifier = Modifier.width(40.dp).height(10.dp),
+                            color = colors.coral
+                        )
                     }
                     ClayAvatarBadge(role = PartnerRole.GIRL, size = 30.dp)
                 }
@@ -646,14 +680,17 @@ fun RoomScreen(
                     .align(Alignment.BottomStart)
                     .navigationBarsPadding()
                     .padding(start = 14.dp, bottom = 100.dp)
+                    .defaultMinSize(minHeight = 44.dp)
             ) {
-                Text(
-                    text = "POV: $roleLabel ⇄",
-                    color = Color(0xFF4A3928),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "POV: $roleLabel ⇄",
+                        color = Color(0xFF4A3928),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                    )
+                }
             }
         }
     }
@@ -772,21 +809,38 @@ private fun CharacterHotspot(
             }
             Surface(
                 shape = RoundedCornerShape(999.dp),
-                color = colors.surface.copy(alpha = 0.90f),
-                border = BorderStroke(1.2.dp, if (isFree) colors.sage else colors.coral),
+                color = colors.surface.copy(alpha = 0.94f),
+                border = BorderStroke(1.dp, colors.border),
                 shadowElevation = 2.dp,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .offset(y = 6.dp)
             ) {
-                Text(
-                    text = statusText,
-                    color = colors.text,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(
+                                when {
+                                    isFree && colors.isNight -> colors.sage
+                                    isFree -> colors.sageDeep
+                                    else -> colors.coral
+                                }
+                            )
+                    )
+                    Text(
+                        text = statusText,
+                        color = colors.text,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1
+                    )
+                }
             }
         }
     }
@@ -858,10 +912,10 @@ private fun CatHotspot(
                 Text(
                     text = purrLines[tapCount % purrLines.size],
                     color = Color(0xFF4A3928),
-                    fontSize = 9.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.ExtraBold,
                     maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                 )
             }
         }
@@ -878,19 +932,23 @@ private fun MiniChip(
     Surface(
         shape = RoundedCornerShape(999.dp),
         color = bg,
-        modifier = Modifier.clickable(
-            interactionSource = remember { MutableInteractionSource() },
-            indication = null,
-            onClick = onClick
-        )
+        modifier = Modifier
+            .defaultMinSize(minHeight = 44.dp)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick
+            )
     ) {
-        Text(
-            text = label,
-            color = fg,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.ExtraBold,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-        )
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = label,
+                color = fg,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+            )
+        }
     }
 }
