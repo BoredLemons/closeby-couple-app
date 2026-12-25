@@ -13,10 +13,16 @@ import com.closeby.app.data.local.CloseByPreferences
 import com.closeby.app.data.model.AppTab
 import com.closeby.app.data.model.BusyActivity
 import com.closeby.app.data.model.CoupleRoomState
+import com.closeby.app.data.model.DrawGuessCategory
+import com.closeby.app.data.model.DrawGuessRound
+import com.closeby.app.data.model.DrawGuessStatus
 import com.closeby.app.data.model.LightingMode
+import com.closeby.app.data.model.MoodEntry
 import com.closeby.app.data.model.MoodType
+import com.closeby.app.MainActivity
 import com.closeby.app.data.model.PartnerRole
 import com.closeby.app.data.model.PhotoSlot
+import com.closeby.app.data.model.PicDropCardColor
 import com.closeby.app.data.model.ReactionType
 import com.closeby.app.data.repo.CloseByRepository
 import com.closeby.app.data.repo.PairingResult
@@ -31,6 +37,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -51,6 +58,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val repo = CloseByRepository(application)
     private val prefs = CloseByPreferences(application)
     private var lastHandledEventId: String = ""
+    private var lastWidgetSyncSignature: String = ""
 
     val roomState: StateFlow<CoupleRoomState> = repo.roomStateFlow
         .stateIn(
@@ -61,6 +69,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _selectedTab = MutableStateFlow(AppTab.ROOM)
     val selectedTab: StateFlow<AppTab> = _selectedTab.asStateFlow()
+
+    private val _openPicDropModal = MutableStateFlow(false)
+    val openPicDropModal: StateFlow<Boolean> = _openPicDropModal.asStateFlow()
+
+    private val _openDrawGuessModal = MutableStateFlow(false)
+    val openDrawGuessModal: StateFlow<Boolean> = _openDrawGuessModal.asStateFlow()
+
+    private val _hasUnreadPicDrop = MutableStateFlow(false)
+    val hasUnreadPicDrop: StateFlow<Boolean> = _hasUnreadPicDrop.asStateFlow()
+
+    private val _olderMoods = MutableStateFlow<List<MoodEntry>>(emptyList())
+    val olderMoods: StateFlow<List<MoodEntry>> = _olderMoods.asStateFlow()
+
+    private val _isLoadingOlderMoods = MutableStateFlow(false)
+    val isLoadingOlderMoods: StateFlow<Boolean> = _isLoadingOlderMoods.asStateFlow()
+
+    private val _hasMoreOlderMoods = MutableStateFlow(true)
+    val hasMoreOlderMoods: StateFlow<Boolean> = _hasMoreOlderMoods.asStateFlow()
 
     private val _boyBubble = MutableStateFlow<BubbleFeedback?>(null)
     val boyBubble: StateFlow<BubbleFeedback?> = _boyBubble.asStateFlow()
@@ -100,48 +126,81 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         viewModelScope.launch {
-            repo.syncWidgetSnapshot()
             val perms = checkAllPermissions(getApplication())
             if (!perms.allGranted && !repo.wasPermissionsPrompted()) {
                 _showPermissionsDialog.value = true
             }
             checkForAppUpdate(silent = true)
         }
+    }
+
+    /**
+     * Driven from MainScreen via lifecycle-aware `LaunchedEffect(state)` so we NEVER
+     * defeat `SharingStarted.WhileSubscribed(5_000)` in the background and never fire
+     * spam notifications on synthetic initialValue emissions.
+     */
+    fun onForegroundRoomState(state: CoupleRoomState) {
+        if (!state.isLoaded) return
         viewModelScope.launch {
-            roomState.collect { state ->
-                if (state.isPaired || state.isDemoMode) {
-                    PartnerActionNotifier.processStateChanges(
-                        getApplication(),
-                        prefs,
-                        state,
-                        isAppInForeground = true
-                    )
+            if (state.isPaired || state.isDemoMode) {
+                PartnerActionNotifier.processStateChanges(
+                    getApplication(),
+                    prefs,
+                    state,
+                    isAppInForeground = true
+                )
+                val latestDrop = state.picDrops.maxByOrNull { it.createdAtMillis }
+                val lastOpened = prefs.settingsFlow.first().lastOpenedPicDropAt
+                _hasUnreadPicDrop.value = latestDrop != null &&
+                    latestDrop.authorRole != state.myRole &&
+                    latestDrop.createdAtMillis > lastOpened
+
+                // Live widget sync when any widget-visible state changes while app is open
+                val nextMsId = DateUtils.nextUpcomingMilestone(state.milestones)?.id ?: ""
+                val sig = listOf(
+                    latestDrop?.id ?: "",
+                    state.lightingMode.name,
+                    state.partner.isFree,
+                    state.partner.batteryLevel,
+                    state.partner.isCharging,
+                    state.hasBothLocations,
+                    "%.1f".format(state.distanceKm),
+                    state.relationshipStartEpochDay,
+                    nextMsId,
+                    state.me.name,
+                    state.partner.name,
+                    state.myRole.name
+                ).joinToString("|")
+                if (sig != lastWidgetSyncSignature) {
+                    lastWidgetSyncSignature = sig
+                    repo.syncWidgetSnapshot(preloadedState = state)
                 }
-                val event = state.latestEvent ?: return@collect
-                if (event.id.isNotBlank() && event.id != lastHandledEventId) {
-                    lastHandledEventId = event.id
-                    val isIncomingFromPartner = event.fromUid != state.me.uid &&
-                        event.fromRole != state.myRole
-                    if (isIncomingFromPartner) {
-                        val targetRole = state.myRole
-                        val text = when (event.type) {
-                            ReactionType.POKE -> "${event.fromName} poked you! 👉"
-                            ReactionType.HEART -> "${event.fromName} sent a heart! 💖"
-                        }
-                        if (event.type == ReactionType.POKE) {
-                            triggerPokeAnim(pokerRole = event.fromRole, targetRole = targetRole)
-                        }
-                        showBubble(
-                            targetRole,
-                            text,
-                            isPoked = event.type == ReactionType.POKE,
-                            isHeart = event.type == ReactionType.HEART
-                        )
-                        if (_selectedTab.value != AppTab.ROOM) {
-                            when (event.type) {
-                                ReactionType.POKE -> CloseByNotifications.showPokeAlert(getApplication(), event.fromName)
-                                ReactionType.HEART -> CloseByNotifications.showHeartAlert(getApplication(), event.fromName)
-                            }
+            }
+
+            val event = state.latestEvent ?: return@launch
+            if (event.id.isNotBlank() && event.id != lastHandledEventId) {
+                lastHandledEventId = event.id
+                val isIncomingFromPartner = event.fromUid != state.me.uid &&
+                    event.fromRole != state.myRole
+                if (isIncomingFromPartner) {
+                    val targetRole = state.myRole
+                    val text = when (event.type) {
+                        ReactionType.POKE -> "${event.fromName} poked you! 👉"
+                        ReactionType.HEART -> "${event.fromName} sent a heart! 💖"
+                    }
+                    if (event.type == ReactionType.POKE) {
+                        triggerPokeAnim(pokerRole = event.fromRole, targetRole = targetRole)
+                    }
+                    showBubble(
+                        targetRole,
+                        text,
+                        isPoked = event.type == ReactionType.POKE,
+                        isHeart = event.type == ReactionType.HEART
+                    )
+                    if (_selectedTab.value != AppTab.ROOM) {
+                        when (event.type) {
+                            ReactionType.POKE -> CloseByNotifications.showPokeAlert(getApplication(), event.fromName)
+                            ReactionType.HEART -> CloseByNotifications.showHeartAlert(getApplication(), event.fromName)
                         }
                     }
                 }
@@ -149,8 +208,175 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun switchDemoPov() {
+        if (!BuildConfig.ENABLE_DEMO_MODE) return
+        viewModelScope.launch {
+            repo.switchDemoPov()
+            val nextRole = roomState.value.myRole.opposite
+            val label = if (nextRole == PartnerRole.BOY) "Boy" else "Girl"
+            showToast("Switched Demo POV to $label ⇄")
+        }
+    }
+
     fun selectTab(tab: AppTab) {
         _selectedTab.value = tab
+    }
+
+    fun handleLaunchIntent(tabKey: String?, modalKey: String?) {
+        if (tabKey != null) {
+            _selectedTab.value = AppTab.fromRouteKey(tabKey)
+        }
+        when (modalKey) {
+            MainActivity.MODAL_PIC_DROP -> {
+                _selectedTab.value = AppTab.ROOM
+                openPicDrop()
+            }
+            MainActivity.MODAL_DRAW_GUESS -> {
+                _selectedTab.value = AppTab.US
+                openDrawGuess()
+            }
+        }
+    }
+
+    fun openDrawGuess() {
+        _openDrawGuessModal.value = true
+    }
+
+    fun closeDrawGuess() {
+        _openDrawGuessModal.value = false
+    }
+
+    fun createDrawGuessRound(
+        jpegBytes: ByteArray,
+        answer: String,
+        category: DrawGuessCategory,
+        hints: List<String>
+    ) {
+        viewModelScope.launch {
+            repo.createDrawGuessRound(jpegBytes, answer, category, hints)
+                .onSuccess { showToast("Drawing sent! Waiting for guess 🎨") }
+                .onFailure { e -> showToast(e.message ?: "Failed to send drawing") }
+        }
+    }
+
+    fun submitDrawGuess(round: DrawGuessRound, guess: String) {
+        viewModelScope.launch {
+            repo.submitDrawGuess(round, guess)
+                .onSuccess { status ->
+                    when (status) {
+                        DrawGuessStatus.WON -> showToast("Correct! You guessed it! 🎉")
+                        DrawGuessStatus.LOST -> showToast("Out of guesses! Answer: ${round.answer}")
+                        DrawGuessStatus.ACTIVE -> showToast("Not quite — try again!")
+                    }
+                }
+                .onFailure { e -> showToast(e.message ?: "Failed to submit guess") }
+        }
+    }
+
+    fun openPicDrop() {
+        _openPicDropModal.value = true
+        _hasUnreadPicDrop.value = false
+        val latestAt = roomState.value.picDrops.maxOfOrNull { it.createdAtMillis } ?: 0L
+        if (latestAt > 0L) {
+            viewModelScope.launch { prefs.markPicDropOpened(latestAt) }
+        }
+    }
+
+    fun closePicDrop() {
+        _openPicDropModal.value = false
+        val latestAt = roomState.value.picDrops.maxOfOrNull { it.createdAtMillis } ?: 0L
+        if (latestAt > 0L) {
+            viewModelScope.launch { prefs.markPicDropOpened(latestAt) }
+        }
+        _hasUnreadPicDrop.value = false
+    }
+
+    fun postPicDropPhoto(jpegBytes: ByteArray, caption: String) {
+        viewModelScope.launch {
+            repo.postPicDropPhoto(jpegBytes, caption)
+                .onSuccess { showToast("Photo dropped! 📷") }
+                .onFailure { e -> showToast(e.message ?: "Failed to drop photo") }
+        }
+    }
+
+    fun postPicDropSketch(jpegBytes: ByteArray, caption: String) {
+        viewModelScope.launch {
+            repo.postPicDropSketch(jpegBytes, caption)
+                .onSuccess { showToast("Sketch dropped! ✏️") }
+                .onFailure { e -> showToast(e.message ?: "Failed to drop sketch") }
+        }
+    }
+
+    fun postPicDropNote(text: String, cardColor: PicDropCardColor) {
+        viewModelScope.launch {
+            repo.postPicDropNote(text, cardColor)
+                .onSuccess { showToast("Note dropped! 📝") }
+                .onFailure { e -> showToast(e.message ?: "Failed to drop note") }
+        }
+    }
+
+    fun deletePicDrop(dropId: String) {
+        viewModelScope.launch {
+            repo.deletePicDrop(dropId)
+                .onSuccess { showToast("Drop deleted") }
+                .onFailure { e -> showToast(e.message ?: "Failed to delete drop") }
+        }
+    }
+
+    fun clearRoomPhoto(slot: PhotoSlot) {
+        viewModelScope.launch {
+            repo.clearRoomPhoto(slot)
+                .onSuccess { showToast("${slot.label} cleared") }
+                .onFailure { e -> showToast(e.message ?: "Failed to clear photo") }
+        }
+    }
+
+    fun clearLatteArtPhoto() {
+        viewModelScope.launch {
+            repo.clearLatteArtPhoto()
+                .onSuccess { showToast("Today's Pour cleared") }
+                .onFailure { e -> showToast(e.message ?: "Failed to clear photo") }
+        }
+    }
+
+    fun removeMoodPhoto(entry: MoodEntry, imageIndex: Int) {
+        viewModelScope.launch {
+            repo.removeMoodPhoto(entry, imageIndex)
+                .onSuccess {
+                    // Keep olderMoods cache in sync if this entry came from pagination
+                    _olderMoods.value = _olderMoods.value.map { old ->
+                        if (old.dateKey == entry.dateKey && old.uid == entry.uid) {
+                            val updated = old.allImages.toMutableList().apply {
+                                if (imageIndex in indices) removeAt(imageIndex)
+                            }
+                            old.copy(
+                                imageBase64 = updated.firstOrNull() ?: "",
+                                imagesBase64 = updated
+                            )
+                        } else old
+                    }
+                    showToast("Mood photo deleted")
+                }
+                .onFailure { e -> showToast(e.message ?: "Failed to delete mood photo") }
+        }
+    }
+
+    fun loadMoreAlbumMoods() {
+        if (_isLoadingOlderMoods.value || !_hasMoreOlderMoods.value) return
+        val combined = (roomState.value.moods + _olderMoods.value)
+        val oldestDateKey = combined.minOfOrNull { it.dateKey } ?: return
+        viewModelScope.launch {
+            _isLoadingOlderMoods.value = true
+            val fetched = repo.loadOlderMoods(oldestDateKey)
+            if (fetched.isEmpty()) {
+                _hasMoreOlderMoods.value = false
+            } else {
+                val merged = (_olderMoods.value + fetched).distinctBy { "${it.dateKey}_${it.uid}" }
+                _olderMoods.value = merged
+                if (fetched.size < 90) _hasMoreOlderMoods.value = false
+            }
+            _isLoadingOlderMoods.value = false
+        }
     }
 
     fun openPermissionsDialog() {

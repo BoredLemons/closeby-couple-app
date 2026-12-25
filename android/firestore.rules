@@ -106,6 +106,33 @@ rules_version = '2';
 //   - authorRole: string (required, 'BOY' | 'GIRL')
 //   - updatedAtMillis: int (required, >= 0)
 //
+// Subcollection: couples/{coupleId}/picDrops
+// Document ID: {dropId} (append-only; update disabled; delete author-only)
+// Fields:
+//   - type: string (required, 'PHOTO' | 'SKETCH' | 'NOTE')
+//   - imageBase64: string (required, <= 260000 chars; empty allowed for notes)
+//   - text: string (required, <= 140 chars)
+//   - cardColor: string (required, 'BUTTER_CREAM' | 'BLUSH_CORAL' | 'SAGE_MIST' | 'WARM_COCOA')
+//   - authorUid: string (required, == request.auth.uid, 1..128 chars)
+//   - authorName: string (required, 1..60 chars)
+//   - authorRole: string (required, 'BOY' | 'GIRL')
+//   - createdAtMillis: int (required, >= 0)
+//
+// Subcollection: couples/{coupleId}/drawGuess
+// Document ID: {roundId} (drawer creates ACTIVE with 0 guesses & deletes; partner updates guesses/status while ACTIVE)
+// Fields:
+//   - drawerUid: string (required, == request.auth.uid on create, 1..128 chars, immutable)
+//   - drawerName: string (required, 1..60 chars, immutable)
+//   - drawerRole: string (required, 'BOY' | 'GIRL', immutable)
+//   - category: string (required, 'FOOD' | 'ANIMAL' | 'MEMORY' | 'PLACE' | 'MOVIE' | 'OTHER', immutable)
+//   - answer: string (required, 1..60 chars, immutable)
+//   - hints: list<string> (required, <= 2 items, each <= 60 chars, immutable)
+//   - imageBase64: string (required, <= 260000 chars, immutable)
+//   - guesses: list<string> (required, <= 3 items, each <= 60 chars; empty on create)
+//   - status: string (required, 'ACTIVE' | 'WON' | 'LOST'; 'ACTIVE' on create)
+//   - createdAtMillis: int (required, >= 0, immutable)
+//   - updatedAtMillis: int (required, >= 0)
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -378,6 +405,69 @@ service cloud.firestore {
         isValidEpochMillis(data.updatedAtMillis);
     }
 
+    function isValidPicDrop(data) {
+      return hasExactKeys(data, [
+          'type',
+          'imageBase64',
+          'text',
+          'cardColor',
+          'authorUid',
+          'authorName',
+          'authorRole',
+          'createdAtMillis'
+        ]) &&
+        data.type is string && data.type in ['PHOTO', 'SKETCH', 'NOTE'] &&
+        data.imageBase64 is string && data.imageBase64.size() <= 260000 &&
+        data.text is string && data.text.size() <= 140 &&
+        data.cardColor is string && data.cardColor in ['BUTTER_CREAM', 'BLUSH_CORAL', 'SAGE_MIST', 'WARM_COCOA'] &&
+        isValidUid(data.authorUid) &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+        isValidRole(data.authorRole) &&
+        isValidEpochMillis(data.createdAtMillis);
+    }
+
+    function isValidDrawGuessHints(hints) {
+      return hints is list &&
+        hints.size() <= 2 &&
+        (hints.size() < 1 || (hints[0] is string && hints[0].size() <= 60)) &&
+        (hints.size() < 2 || (hints[1] is string && hints[1].size() <= 60));
+    }
+
+    function isValidDrawGuessGuesses(guesses) {
+      return guesses is list &&
+        guesses.size() <= 3 &&
+        (guesses.size() < 1 || (guesses[0] is string && guesses[0].size() <= 60)) &&
+        (guesses.size() < 2 || (guesses[1] is string && guesses[1].size() <= 60)) &&
+        (guesses.size() < 3 || (guesses[2] is string && guesses[2].size() <= 60));
+    }
+
+    function isValidDrawGuessRound(data) {
+      return hasExactKeys(data, [
+          'drawerUid',
+          'drawerName',
+          'drawerRole',
+          'category',
+          'answer',
+          'hints',
+          'imageBase64',
+          'guesses',
+          'status',
+          'createdAtMillis',
+          'updatedAtMillis'
+        ]) &&
+        isValidUid(data.drawerUid) &&
+        data.drawerName is string && data.drawerName.size() >= 1 && data.drawerName.size() <= 60 &&
+        isValidRole(data.drawerRole) &&
+        data.category is string && data.category in ['FOOD', 'ANIMAL', 'MEMORY', 'PLACE', 'MOVIE', 'OTHER'] &&
+        data.answer is string && data.answer.size() >= 1 && data.answer.size() <= 60 &&
+        isValidDrawGuessHints(data.hints) &&
+        data.imageBase64 is string && data.imageBase64.size() <= 260000 &&
+        isValidDrawGuessGuesses(data.guesses) &&
+        data.status is string && data.status in ['ACTIVE', 'WON', 'LOST'] &&
+        isValidEpochMillis(data.createdAtMillis) &&
+        isValidEpochMillis(data.updatedAtMillis);
+    }
+
     // Existing member editing fridgeNote, relationshipStartEpochDay, and/or lightingMode only
     function isMemberCoupleUpdate() {
       return request.auth.uid in resource.data.memberUids &&
@@ -528,9 +618,45 @@ service cloud.firestore {
 
         allow delete: if false;
       }
+
+      // 9. Shared pic drops (photos, sketches, sticky notes; append-only, author delete)
+      match /picDrops/{dropId} {
+        allow read: if isMember(coupleId);
+
+        allow create: if isMember(coupleId) &&
+          isValidPicDrop(request.resource.data) &&
+          request.resource.data.authorUid == request.auth.uid;
+
+        allow update: if false;
+
+        allow delete: if isMember(coupleId) &&
+          resource.data.authorUid == request.auth.uid;
+      }
+
+      // 10. Shared Draw & Guess rounds (drawer creates/deletes; partner guesses while ACTIVE)
+      match /drawGuess/{roundId} {
+        allow read: if isMember(coupleId);
+
+        allow create: if isMember(coupleId) &&
+          isValidDrawGuessRound(request.resource.data) &&
+          request.resource.data.drawerUid == request.auth.uid &&
+          request.resource.data.status == 'ACTIVE' &&
+          request.resource.data.guesses.size() == 0;
+
+        allow update: if isMember(coupleId) &&
+          isValidDrawGuessRound(request.resource.data) &&
+          resource.data.status == 'ACTIVE' &&
+          request.auth.uid != resource.data.drawerUid &&
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['guesses', 'status', 'updatedAtMillis']) &&
+          request.resource.data.guesses.size() <= 3;
+
+        allow delete: if isMember(coupleId) &&
+          resource.data.drawerUid == request.auth.uid;
+      }
     }
 
-    // 9. Default deny catch-all
+    // 11. Default deny catch-all
     match /{document=**} {
       allow read, write: if false;
     }

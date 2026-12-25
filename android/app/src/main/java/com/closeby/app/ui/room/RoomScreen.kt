@@ -13,6 +13,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -68,6 +70,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.closeby.app.BuildConfig
 import com.closeby.app.R
 import com.closeby.app.data.model.BusyActivity
 import com.closeby.app.data.model.CoupleRoomState
@@ -101,6 +104,8 @@ fun RoomScreen(
     onOpenCalendar: () -> Unit,
     onOpenPolaroids: () -> Unit,
     onOpenShelfFrame: () -> Unit,
+    onOpenPicDrop: () -> Unit,
+    hasUnreadPicDrop: Boolean,
     onOpenLatteArtPhoto: () -> Unit,
     onOpenLatteArtNote: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -108,6 +113,7 @@ fun RoomScreen(
     onReaction: (ReactionType, PartnerRole) -> Unit,
     onSetMyStatus: (Boolean, BusyActivity) -> Unit,
     onTapCat: () -> Unit,
+    onSwitchDemoPov: () -> Unit,
     onComingSoon: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -218,9 +224,7 @@ fun RoomScreen(
 
                 // Shelf Picture Frame beside camera — pixel-aligned inner photo window + Night Mode shading
                 val shelfPhoto = state.roomPhotos[PhotoSlot.SHELF_FRAME.id]
-                val shelfBmp = remember(shelfPhoto?.imageBase64) {
-                    shelfPhoto?.imageBase64?.let { decodeRoomPhotoBitmap(it) }
-                }
+                val shelfBmp = rememberDecodedBase64Bitmap(shelfPhoto?.imageBase64 ?: "", targetSizePx = 160)
                 if (shelfBmp != null) {
                     Box(
                         modifier = Modifier
@@ -252,6 +256,30 @@ fun RoomScreen(
                         ) { onOpenShelfFrame() }
                 )
 
+                // Retro Camera beside Shelf Picture Frame -> Opens Pic Drop!
+                Box(
+                    modifier = Modifier
+                        .offset(x = roomWidth * 0.092f, y = roomHeight * 0.215f)
+                        .size(width = roomWidth * 0.040f, height = roomHeight * 0.080f)
+                        .zIndex(3f)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { onOpenPicDrop() }
+                ) {
+                    if (hasUnreadPicDrop) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .offset(x = (-2).dp, y = 2.dp)
+                                .size(9.dp)
+                                .clip(CircleShape)
+                                .background(colors.coral)
+                                .border(1.5.dp, Color(0xFFFFFBF5), CircleShape)
+                        )
+                    }
+                }
+
                 // Wall Calendar (Phase 2 — Mood & Photo Journal!)
                 Box(
                     modifier = Modifier
@@ -264,15 +292,18 @@ fun RoomScreen(
                 )
 
                 // 3 Replaceable Polaroids — pixel-aligned inner photo windows + Night Mode shading
-                val p1 = remember(state.roomPhotos[PhotoSlot.POLAROID_1.id]?.imageBase64) {
-                    state.roomPhotos[PhotoSlot.POLAROID_1.id]?.imageBase64?.let { decodeRoomPhotoBitmap(it) }
-                }
-                val p2 = remember(state.roomPhotos[PhotoSlot.POLAROID_2.id]?.imageBase64) {
-                    state.roomPhotos[PhotoSlot.POLAROID_2.id]?.imageBase64?.let { decodeRoomPhotoBitmap(it) }
-                }
-                val p3 = remember(state.roomPhotos[PhotoSlot.POLAROID_3.id]?.imageBase64) {
-                    state.roomPhotos[PhotoSlot.POLAROID_3.id]?.imageBase64?.let { decodeRoomPhotoBitmap(it) }
-                }
+                val p1 = rememberDecodedBase64Bitmap(
+                    state.roomPhotos[PhotoSlot.POLAROID_1.id]?.imageBase64 ?: "",
+                    targetSizePx = 160
+                )
+                val p2 = rememberDecodedBase64Bitmap(
+                    state.roomPhotos[PhotoSlot.POLAROID_2.id]?.imageBase64 ?: "",
+                    targetSizePx = 160
+                )
+                val p3 = rememberDecodedBase64Bitmap(
+                    state.roomPhotos[PhotoSlot.POLAROID_3.id]?.imageBase64 ?: "",
+                    targetSizePx = 160
+                )
                 val polaroidSlots = listOf(
                     Triple(p1, 0.3085f to 0.2635f, (0.0320f to 0.0600f) to -1.8f),
                     Triple(p2, 0.3540f to 0.2715f, (0.0325f to 0.0600f) to 1.6f),
@@ -600,6 +631,28 @@ fun RoomScreen(
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+        }
+
+        // Demo-only quick POV switcher pill (stripped completely in prod builds where ENABLE_DEMO_MODE == false)
+        if (BuildConfig.ENABLE_DEMO_MODE && state.isDemoMode) {
+            val roleLabel = if (state.myRole == PartnerRole.BOY) "Boy" else "Girl"
+            ClayPill(
+                onClick = onSwitchDemoPov,
+                containerColor = colors.butter,
+                borderColor = colors.butterDeep,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .navigationBarsPadding()
+                    .padding(start = 14.dp, bottom = 100.dp)
+            ) {
+                Text(
+                    text = "POV: $roleLabel ⇄",
+                    color = Color(0xFF4A3928),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
                 )
             }
         }

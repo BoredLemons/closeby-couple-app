@@ -8,9 +8,12 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.BatteryManager
 import androidx.core.content.ContextCompat
+import com.google.android.gms.location.CurrentLocationRequest
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
+import com.google.android.gms.tasks.CancellationTokenSource
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class DeviceTelemetry(
     val latitude: Double?,
@@ -61,11 +64,24 @@ object TelemetryCollector {
         }
 
         val fusedClient = LocationServices.getFusedLocationProviderClient(context)
-        val location = runCatching {
-            fusedClient.lastLocation.await()
-                ?: fusedClient.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, null)
-                    .await()
-        }.getOrNull()
+        val cached = runCatching { fusedClient.lastLocation.await() }.getOrNull()
+        val location = cached ?: run {
+            val cts = CancellationTokenSource()
+            try {
+                withTimeoutOrNull(8_000L) {
+                    val req = CurrentLocationRequest.Builder()
+                        .setPriority(Priority.PRIORITY_BALANCED_POWER_ACCURACY)
+                        .setMaxUpdateAgeMillis(5L * 60L * 1000L)
+                        .setDurationMillis(8_000L)
+                        .build()
+                    fusedClient.getCurrentLocation(req, cts.token).await()
+                }
+            } catch (_: Exception) {
+                null
+            } finally {
+                cts.cancel()
+            }
+        }
 
         return DeviceTelemetry(
             latitude = location?.latitude,

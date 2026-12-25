@@ -5,4 +5,8 @@
     <string name="widget_distance_desc">Shows live distance and partner battery level with tap-to-refresh.</string>
     <string name="widget_anniversary_label">CloseBy • Anniversary Countdown</string>
     <string name="widget_anniversary_desc">Counts down days until your next milestone together.</string>
+    <string name="widget_pic_drop_label">CloseBy • Pic Drop</string>
+    <string name="widget_pic_drop_desc">Shows the latest photo, sketch, or note drop from your partner.</string>
+    <string name="widget_days_together_label">CloseBy • Days Together</string>
+    <string name="widget_days_together_desc">Compact live count of your days together.</string>
 </resources>

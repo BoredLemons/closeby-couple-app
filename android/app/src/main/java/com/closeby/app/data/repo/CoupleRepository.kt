@@ -15,6 +15,9 @@ import com.closeby.app.data.local.defaultMilestones
 import com.closeby.app.data.location.TelemetryCollector
 import com.closeby.app.data.model.BusyActivity
 import com.closeby.app.data.model.CoupleRoomState
+import com.closeby.app.data.model.DrawGuessCategory
+import com.closeby.app.data.model.DrawGuessRound
+import com.closeby.app.data.model.DrawGuessStatus
 import com.closeby.app.data.model.FridgeNote
 import com.closeby.app.data.model.LatteArtPost
 import com.closeby.app.data.model.LightingMode
@@ -25,13 +28,25 @@ import com.closeby.app.data.model.MoodType
 import com.closeby.app.data.model.PartnerProfile
 import com.closeby.app.data.model.PartnerRole
 import com.closeby.app.data.model.PhotoSlot
+import com.closeby.app.data.model.PicDrop
+import com.closeby.app.data.model.PicDropCardColor
+import com.closeby.app.data.model.PicDropType
 import com.closeby.app.data.model.ReactionType
 import com.closeby.app.data.model.RoomEvent
 import com.closeby.app.data.model.RoomPhoto
 import com.closeby.app.util.DateUtils
 import com.closeby.app.util.GeoUtils
 import com.closeby.app.util.PairingCodeUtils
+import com.closeby.app.widget.AnniversaryWidget
+import com.closeby.app.widget.DaysTogetherWidget
+import com.closeby.app.widget.DistanceBatteryWidget
+import com.closeby.app.widget.PicDropWidget
+import com.closeby.app.widget.WidgetMapTileRenderer
 import com.closeby.app.widget.WidgetUpdater
+import androidx.glance.appwidget.GlanceAppWidgetManager
+import androidx.glance.appwidget.updateAll
+import java.io.File
+import java.io.FileOutputStream
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
@@ -195,6 +210,7 @@ class CloseByRepository(private val context: Context) {
             demo.moods
         }
         return CoupleRoomState(
+            isLoaded = true,
             isDemoMode = true,
             hasFirebaseConfig = hasFirebaseConfig,
             isSignedInWithGoogle = gUser != null,
@@ -212,6 +228,21 @@ class CloseByRepository(private val context: Context) {
             latteArt = demo.latteArt,
             moods = demoMoods,
             roomPhotos = demo.roomPhotos,
+            picDrops = demo.picDrops.ifEmpty {
+                listOf(
+                    PicDrop(
+                        id = "demo_pic_drop_seed",
+                        type = PicDropType.NOTE,
+                        text = "Missing you today! Drop a cute sketch or coffee pic when you get a break ☕💛",
+                        cardColor = PicDropCardColor.BUTTER_CREAM.name,
+                        authorUid = "demo_partner",
+                        authorName = partner.name,
+                        authorRole = partner.role,
+                        createdAtMillis = 1L
+                    )
+                )
+            },
+            drawGuessRounds = demo.drawGuessRounds,
             milestones = DateUtils.sortMilestones(demo.milestones),
             latestEvent = event,
             distanceKm = distanceKm,
@@ -233,6 +264,8 @@ class CloseByRepository(private val context: Context) {
         var latteArt = LatteArtPost()
         var moods: List<MoodEntry> = emptyList()
         var roomPhotos: Map<String, RoomPhoto> = emptyMap()
+        var picDrops: List<PicDrop> = emptyList()
+        var drawGuessRounds: List<DrawGuessRound> = emptyList()
         var milestones: List<Milestone> = emptyList()
         var startEpochDay = key.relationshipStartEpochDay
         var syncedLightingMode = LightingMode.DAY
@@ -248,6 +281,7 @@ class CloseByRepository(private val context: Context) {
                 0.0
             }
             return CoupleRoomState(
+                isLoaded = true,
                 isDemoMode = false,
                 hasFirebaseConfig = true,
                 isSignedInWithGoogle = gUser != null,
@@ -265,6 +299,8 @@ class CloseByRepository(private val context: Context) {
                 latteArt = latteArt,
                 moods = moods,
                 roomPhotos = roomPhotos,
+                picDrops = picDrops,
+                drawGuessRounds = drawGuessRounds,
                 milestones = DateUtils.sortMilestones(milestones),
                 latestEvent = latestEvent,
                 distanceKm = distanceKm,
@@ -380,7 +416,10 @@ class CloseByRepository(private val context: Context) {
             }
         }
 
-        regs += coupleRef.collection("moods").addSnapshotListener { snap, _ ->
+        regs += coupleRef.collection("moods")
+            .orderBy("dateKey", Query.Direction.DESCENDING)
+            .limit(90)
+            .addSnapshotListener { snap, _ ->
             if (snap != null) {
                 moods = snap.documents.mapNotNull { doc ->
                     val dateKey = doc.getString("dateKey") ?: return@mapNotNull null
@@ -427,6 +466,57 @@ class CloseByRepository(private val context: Context) {
                 if (coupleLoaded) trySend(buildState())
             }
         }
+
+        regs += coupleRef.collection("picDrops")
+            .orderBy("createdAtMillis", Query.Direction.DESCENDING)
+            .limit(20)
+            .addSnapshotListener { snap, _ ->
+                if (snap != null) {
+                    picDrops = snap.documents.mapNotNull { doc ->
+                        val typeRaw = doc.getString("type")
+                        val roleRaw = doc.getString("authorRole")
+                        PicDrop(
+                            id = doc.id,
+                            type = PicDropType.entries.firstOrNull { it.name == typeRaw } ?: PicDropType.NOTE,
+                            imageBase64 = doc.getString("imageBase64") ?: "",
+                            text = doc.getString("text") ?: "",
+                            cardColor = doc.getString("cardColor") ?: PicDropCardColor.BUTTER_CREAM.name,
+                            authorUid = doc.getString("authorUid") ?: "",
+                            authorName = doc.getString("authorName") ?: "",
+                            authorRole = PartnerRole.entries.firstOrNull { it.name == roleRaw } ?: PartnerRole.GIRL,
+                            createdAtMillis = doc.getLong("createdAtMillis") ?: 0L
+                        )
+                    }
+                    if (coupleLoaded) trySend(buildState())
+                }
+            }
+
+        regs += coupleRef.collection("drawGuess")
+            .orderBy("createdAtMillis", Query.Direction.DESCENDING)
+            .limit(10)
+            .addSnapshotListener { snap, _ ->
+                if (snap != null) {
+                    drawGuessRounds = snap.documents.mapNotNull { doc ->
+                        val statusRaw = doc.getString("status")
+                        val roleRaw = doc.getString("drawerRole")
+                        DrawGuessRound(
+                            id = doc.id,
+                            drawerUid = doc.getString("drawerUid") ?: "",
+                            drawerName = doc.getString("drawerName") ?: "",
+                            drawerRole = PartnerRole.entries.firstOrNull { it.name == roleRaw } ?: PartnerRole.GIRL,
+                            category = doc.getString("category") ?: DrawGuessCategory.OTHER.name,
+                            answer = doc.getString("answer") ?: "",
+                            hints = (doc.get("hints") as? List<*>)?.mapNotNull { it as? String } ?: emptyList(),
+                            imageBase64 = doc.getString("imageBase64") ?: "",
+                            guesses = (doc.get("guesses") as? List<*>)?.mapNotNull { it as? String } ?: emptyList(),
+                            status = DrawGuessStatus.entries.firstOrNull { it.name == statusRaw } ?: DrawGuessStatus.ACTIVE,
+                            createdAtMillis = doc.getLong("createdAtMillis") ?: 0L,
+                            updatedAtMillis = doc.getLong("updatedAtMillis") ?: 0L
+                        )
+                    }
+                    if (coupleLoaded) trySend(buildState())
+                }
+            }
 
         regs += coupleRef.collection("events")
             .orderBy("createdAtMillis", Query.Direction.DESCENDING)
@@ -512,6 +602,7 @@ class CloseByRepository(private val context: Context) {
                     .await()
             }
         }
+        syncWidgetSnapshot()
     }
 
     suspend fun setMyIdentity(myRole: PartnerRole, myName: String) {
@@ -754,6 +845,7 @@ class CloseByRepository(private val context: Context) {
         } else {
             prefs.updateDemoMyStatus(isFree, finalActivity)
         }
+        syncWidgetSnapshot()
     }
 
     suspend fun toggleDemoPartnerStatus() {
@@ -763,6 +855,13 @@ class CloseByRepository(private val context: Context) {
             isFree = nextFree,
             busyActivity = if (nextFree) BusyActivity.NONE else BusyActivity.LAPTOP
         )
+        syncWidgetSnapshot()
+    }
+
+    suspend fun switchDemoPov() {
+        if (!BuildConfig.ENABLE_DEMO_MODE) return
+        prefs.switchDemoPov()
+        syncWidgetSnapshot()
     }
 
     suspend fun sendReaction(type: ReactionType, targetRole: PartnerRole) {
@@ -949,6 +1048,295 @@ class CloseByRepository(private val context: Context) {
         syncWidgetSnapshot()
     }
 
+    suspend fun postPicDropPhoto(jpegBytes: ByteArray, caption: String): Result<Unit> = runCatching {
+        if (jpegBytes.size > 185_000) error("Photo is too large. Try zooming or cropping slightly.")
+        val b64 = Base64.encodeToString(jpegBytes, Base64.NO_WRAP)
+        savePicDrop(
+            type = PicDropType.PHOTO,
+            imageBase64 = b64,
+            text = caption.trim().take(80),
+            cardColor = PicDropCardColor.BUTTER_CREAM
+        )
+    }
+
+    suspend fun postPicDropSketch(jpegBytes: ByteArray, caption: String): Result<Unit> = runCatching {
+        if (jpegBytes.size > 185_000) error("Sketch is too large. Try simplifying your drawing.")
+        val b64 = Base64.encodeToString(jpegBytes, Base64.NO_WRAP)
+        savePicDrop(
+            type = PicDropType.SKETCH,
+            imageBase64 = b64,
+            text = caption.trim().take(80),
+            cardColor = PicDropCardColor.BUTTER_CREAM
+        )
+    }
+
+    suspend fun postPicDropNote(text: String, cardColor: PicDropCardColor): Result<Unit> = runCatching {
+        val clean = text.trim().take(140)
+        if (clean.isBlank()) error("Write a short note first!")
+        savePicDrop(
+            type = PicDropType.NOTE,
+            imageBase64 = "",
+            text = clean,
+            cardColor = cardColor
+        )
+    }
+
+    private suspend fun savePicDrop(
+        type: PicDropType,
+        imageBase64: String,
+        text: String,
+        cardColor: PicDropCardColor
+    ) {
+        val settings = prefs.settingsFlow.first()
+        val now = System.currentTimeMillis()
+        val id = "pd_${now}_${UUID.randomUUID().toString().take(6)}"
+        val safeName = settings.myName.trim().ifBlank { "You" }.take(60)
+        val uid = if (isLiveFirebase(settings)) (ensureSignedInUid() ?: error("Please sign in first.")) else "demo_me"
+        val drop = PicDrop(
+            id = id,
+            type = type,
+            imageBase64 = imageBase64,
+            text = text,
+            cardColor = cardColor.name,
+            authorUid = uid,
+            authorName = safeName,
+            authorRole = settings.myRole,
+            createdAtMillis = now
+        )
+        if (isLiveFirebase(settings)) {
+            val col = FirebaseFirestore.getInstance()
+                .collection("couples").document(settings.coupleId)
+                .collection("picDrops")
+            col.document(id).set(
+                mapOf(
+                    "type" to drop.type.name,
+                    "imageBase64" to drop.imageBase64,
+                    "text" to drop.text,
+                    "cardColor" to drop.cardColor,
+                    "authorUid" to drop.authorUid,
+                    "authorName" to drop.authorName,
+                    "authorRole" to drop.authorRole.name,
+                    "createdAtMillis" to drop.createdAtMillis
+                )
+            ).await()
+            // Opportunistically prune own drops beyond rolling cap of 20 (respects owner-only delete rule)
+            runCatching {
+                val allSnap = col.orderBy("createdAtMillis", Query.Direction.DESCENDING).limit(25).get().await()
+                allSnap.documents.drop(20).forEach { doc ->
+                    if (doc.getString("authorUid") == uid) {
+                        doc.reference.delete().await()
+                    }
+                }
+            }
+        } else {
+            prefs.addDemoPicDrop(drop)
+        }
+        syncWidgetSnapshot()
+    }
+
+    suspend fun deletePicDrop(dropId: String): Result<Unit> = runCatching {
+        val settings = prefs.settingsFlow.first()
+        if (isLiveFirebase(settings)) {
+            FirebaseFirestore.getInstance()
+                .collection("couples").document(settings.coupleId)
+                .collection("picDrops").document(dropId)
+                .delete()
+                .await()
+        } else {
+            prefs.deleteDemoPicDrop(dropId)
+        }
+        syncWidgetSnapshot()
+    }
+
+    suspend fun createDrawGuessRound(
+        jpegBytes: ByteArray,
+        answer: String,
+        category: DrawGuessCategory,
+        hints: List<String>
+    ): Result<Unit> = runCatching {
+        if (jpegBytes.size > 185_000) error("Sketch is too large. Try simplifying your drawing.")
+        val cleanAnswer = answer.trim().take(60)
+        if (cleanAnswer.isBlank()) error("Enter the secret word or phrase!")
+        val cleanHints = hints.map { it.trim().take(60) }.filter { it.isNotBlank() }.take(2)
+        val b64 = Base64.encodeToString(jpegBytes, Base64.NO_WRAP)
+
+        val settings = prefs.settingsFlow.first()
+        val now = System.currentTimeMillis()
+        val id = "dg_${now}_${UUID.randomUUID().toString().take(6)}"
+        val safeName = settings.myName.trim().ifBlank { "You" }.take(60)
+        val uid = if (isLiveFirebase(settings)) (ensureSignedInUid() ?: error("Please sign in first.")) else "demo_me"
+
+        val round = DrawGuessRound(
+            id = id,
+            drawerUid = uid,
+            drawerName = safeName,
+            drawerRole = settings.myRole,
+            category = category.name,
+            answer = cleanAnswer,
+            hints = cleanHints,
+            imageBase64 = b64,
+            guesses = emptyList(),
+            status = DrawGuessStatus.ACTIVE,
+            createdAtMillis = now,
+            updatedAtMillis = now
+        )
+
+        if (isLiveFirebase(settings)) {
+            val col = FirebaseFirestore.getInstance()
+                .collection("couples").document(settings.coupleId)
+                .collection("drawGuess")
+            val activeCheck = col.orderBy("createdAtMillis", Query.Direction.DESCENDING).limit(1).get().await()
+            val latestStatus = activeCheck.documents.firstOrNull()?.getString("status")
+            if (latestStatus == DrawGuessStatus.ACTIVE.name) {
+                error("Wait until the current round finishes!")
+            }
+            col.document(id).set(
+                mapOf(
+                    "drawerUid" to round.drawerUid,
+                    "drawerName" to round.drawerName,
+                    "drawerRole" to round.drawerRole.name,
+                    "category" to round.category,
+                    "answer" to round.answer,
+                    "hints" to round.hints,
+                    "imageBase64" to round.imageBase64,
+                    "guesses" to emptyList<String>(),
+                    "status" to DrawGuessStatus.ACTIVE.name,
+                    "createdAtMillis" to round.createdAtMillis,
+                    "updatedAtMillis" to round.updatedAtMillis
+                )
+            ).await()
+            runCatching {
+                val allSnap = col.orderBy("createdAtMillis", Query.Direction.DESCENDING).limit(15).get().await()
+                allSnap.documents.drop(10).forEach { doc ->
+                    if (doc.getString("drawerUid") == uid) doc.reference.delete().await()
+                }
+            }
+        } else {
+            val existingActive = prefs.demoFlow.first().drawGuessRounds.any { it.status == DrawGuessStatus.ACTIVE }
+            if (existingActive) error("Wait until the current round finishes!")
+            prefs.upsertDemoDrawGuess(round)
+        }
+    }
+
+    suspend fun submitDrawGuess(round: DrawGuessRound, rawGuess: String): Result<DrawGuessStatus> = runCatching {
+        val guess = rawGuess.trim().take(60)
+        if (guess.isBlank()) error("Type a guess first!")
+        if (round.status != DrawGuessStatus.ACTIVE) error("This round is already finished.")
+        if (round.guesses.size >= 3) error("No guesses left!")
+
+        val settings = prefs.settingsFlow.first()
+        val updatedGuesses = (round.guesses + guess).take(3)
+        val isMatch = guess.equals(round.answer.trim(), ignoreCase = true)
+        val nextStatus = when {
+            isMatch -> DrawGuessStatus.WON
+            updatedGuesses.size >= 3 -> DrawGuessStatus.LOST
+            else -> DrawGuessStatus.ACTIVE
+        }
+        val now = System.currentTimeMillis()
+
+        if (isLiveFirebase(settings)) {
+            FirebaseFirestore.getInstance()
+                .collection("couples").document(settings.coupleId)
+                .collection("drawGuess").document(round.id)
+                .update(
+                    mapOf(
+                        "guesses" to updatedGuesses,
+                        "status" to nextStatus.name,
+                        "updatedAtMillis" to now
+                    )
+                ).await()
+        } else {
+            prefs.upsertDemoDrawGuess(
+                round.copy(
+                    guesses = updatedGuesses,
+                    status = nextStatus,
+                    updatedAtMillis = now
+                )
+            )
+        }
+        nextStatus
+    }
+
+    suspend fun clearRoomPhoto(slot: PhotoSlot): Result<Unit> = runCatching {
+        val settings = prefs.settingsFlow.first()
+        val cleared = RoomPhoto(
+            slotId = slot.id,
+            imageBase64 = "",
+            caption = "",
+            authorName = settings.myName.trim().ifBlank { "You" }.take(60),
+            authorRole = settings.myRole,
+            updatedAtMillis = System.currentTimeMillis()
+        )
+        writeRoomPhoto(settings, cleared)
+    }
+
+    suspend fun clearLatteArtPhoto(): Result<Unit> = runCatching {
+        val settings = prefs.settingsFlow.first()
+        val existing = fetchExistingLatteArt(settings)
+        val cleared = existing.copy(
+            imageBase64 = "",
+            caption = "",
+            authorName = settings.myName.trim().ifBlank { "You" }.take(60),
+            authorRole = settings.myRole,
+            updatedAtMillis = System.currentTimeMillis()
+        )
+        writeLatteArtPost(settings, cleared)
+    }
+
+    suspend fun removeMoodPhoto(entry: MoodEntry, imageIndex: Int): Result<Unit> = runCatching {
+        val settings = prefs.settingsFlow.first()
+        val isOwner = if (isLiveFirebase(settings)) {
+            val uid = ensureSignedInUid() ?: error("Please sign in first.")
+            entry.uid == uid
+        } else {
+            entry.authorRole == settings.myRole
+        }
+        if (!isOwner) error("Only the author can delete their mood photos.")
+        val currentImages = entry.allImages.toMutableList()
+        if (imageIndex !in currentImages.indices) error("Photo not found.")
+        currentImages.removeAt(imageIndex)
+        saveMyMood(entry.dateKey, entry.mood, entry.reason, currentImages).getOrThrow()
+    }
+
+    suspend fun loadOlderMoods(beforeDateKey: String): List<MoodEntry> {
+        val settings = prefs.settingsFlow.first()
+        if (!isLiveFirebase(settings) || beforeDateKey.isBlank()) return emptyList()
+        return runCatching {
+            val snap = FirebaseFirestore.getInstance()
+                .collection("couples").document(settings.coupleId)
+                .collection("moods")
+                .whereLessThan("dateKey", beforeDateKey)
+                .orderBy("dateKey", Query.Direction.DESCENDING)
+                .limit(90)
+                .get()
+                .await()
+            snap.documents.mapNotNull { doc ->
+                val dateKey = doc.getString("dateKey") ?: return@mapNotNull null
+                val moodRaw = doc.getString("mood")
+                val roleRaw = doc.getString("authorRole")
+                val legacyImg = doc.getString("imageBase64") ?: ""
+                val rawList = (doc.get("imagesBase64") as? List<*>)
+                    ?.mapNotNull { it as? String }
+                    ?.filter { it.isNotBlank() }
+                    .orEmpty()
+                val resolvedImgs = if (rawList.isNotEmpty()) rawList
+                else if (legacyImg.isNotBlank()) listOf(legacyImg)
+                else emptyList()
+                MoodEntry(
+                    dateKey = dateKey,
+                    uid = doc.getString("uid") ?: "",
+                    authorName = doc.getString("authorName") ?: "",
+                    authorRole = PartnerRole.entries.firstOrNull { it.name == roleRaw } ?: PartnerRole.GIRL,
+                    mood = MoodType.entries.firstOrNull { it.name == moodRaw } ?: MoodType.COZY,
+                    reason = doc.getString("reason") ?: "",
+                    updatedAtMillis = doc.getLong("updatedAtMillis") ?: 0L,
+                    imageBase64 = resolvedImgs.firstOrNull() ?: "",
+                    imagesBase64 = resolvedImgs
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
     suspend fun addMilestone(title: String, targetEpochDay: Long, icon: String) {
         val id = "ms_${System.currentTimeMillis()}"
         val milestone = Milestone(
@@ -991,7 +1379,198 @@ class CloseByRepository(private val context: Context) {
         syncWidgetSnapshot()
     }
 
-    suspend fun refreshMyTelemetry(): CoupleRoomState {
+    /**
+     * Lightweight one-shot Firestore fetch used by `SyncWorker` so background syncs
+     * never attach 8 snapshot listeners or download Base64 photo/mood galleries.
+     */
+    private suspend fun fetchBackgroundSyncSnapshot(settings: PersistedSettings): CoupleRoomState {
+        if (!isLiveFirebase(settings)) {
+            return getCurrentSnapshot()
+        }
+        val db = FirebaseFirestore.getInstance()
+        val coupleRef = db.collection("couples").document(settings.coupleId)
+        val myUid = ensureSignedInUid() ?: ""
+
+        val coupleSnap = runCatching { coupleRef.get().await() }.getOrNull()
+        val noteMap = coupleSnap?.get("fridgeNote") as? Map<*, *>
+        val fridgeNote = if (noteMap != null) {
+            val roleName = noteMap["authorRole"] as? String
+            FridgeNote(
+                text = noteMap["text"] as? String ?: "",
+                authorName = noteMap["authorName"] as? String ?: "",
+                authorRole = PartnerRole.entries.firstOrNull { it.name == roleName } ?: PartnerRole.BOY,
+                updatedAtMillis = (noteMap["updatedAtMillis"] as? Number)?.toLong() ?: 0L
+            )
+        } else FridgeNote(updatedAtMillis = 0L)
+        val startEpochDay = (coupleSnap?.get("relationshipStartEpochDay") as? Number)?.toLong()
+            ?: settings.relationshipStartEpochDay
+        val lightRaw = coupleSnap?.getString("lightingMode")
+        val lightingMode = if (lightRaw == LightingMode.NIGHT.name) LightingMode.NIGHT else LightingMode.DAY
+
+        var me = PartnerProfile(uid = myUid, role = settings.myRole, name = settings.myName, hasValidLocation = false)
+        var partner = PartnerProfile(role = settings.myRole.opposite, name = settings.partnerName, hasValidLocation = false)
+        val membersSnap = runCatching { coupleRef.collection("members").get().await() }.getOrNull()
+        membersSnap?.documents?.forEach { doc ->
+            val uid = doc.id
+            val roleRaw = doc.getString("role")
+            val role = PartnerRole.entries.firstOrNull { it.name == roleRaw }
+                ?: if (uid == myUid) settings.myRole else settings.myRole.opposite
+            val busyRaw = doc.getString("busyActivity")
+            val isFree = doc.getBoolean("isFree") ?: true
+            val busyActivity = if (isFree) BusyActivity.NONE
+            else BusyActivity.entries.firstOrNull { it.name == busyRaw } ?: BusyActivity.LAPTOP
+            val lat = doc.getDouble("latitude")
+            val lon = doc.getDouble("longitude")
+            val isLegacyPlaceholder = lat != null && lon != null &&
+                kotlin.math.abs(lat - 37.7749) < 0.0001 &&
+                kotlin.math.abs(lon - (-122.4194)) < 0.0001
+            val profile = PartnerProfile(
+                uid = uid,
+                role = role,
+                name = doc.getString("name") ?: if (uid == myUid) settings.myName else settings.partnerName,
+                isFree = isFree,
+                busyActivity = busyActivity,
+                statusText = doc.getString("statusText") ?: "",
+                latitude = lat ?: 0.0,
+                longitude = lon ?: 0.0,
+                hasValidLocation = lat != null && lon != null && !isLegacyPlaceholder,
+                batteryLevel = (doc.getLong("batteryLevel") ?: 80L).toInt(),
+                isCharging = doc.getBoolean("isCharging") ?: false,
+                lastUpdatedMillis = doc.getLong("lastUpdatedMillis") ?: 0L
+            )
+            if (uid == myUid) me = profile else partner = profile
+        }
+
+        val milestones = runCatching {
+            coupleRef.collection("milestones").get().await().documents.mapNotNull { doc ->
+                val title = doc.getString("title") ?: return@mapNotNull null
+                Milestone(
+                    id = doc.id,
+                    title = title,
+                    targetEpochDay = doc.getLong("targetEpochDay") ?: DateUtils.todayEpochDay(),
+                    icon = doc.getString("icon") ?: "💖"
+                )
+            }
+        }.getOrDefault(emptyList())
+
+        val latestEvent = runCatching {
+            coupleRef.collection("events")
+                .orderBy("createdAtMillis", Query.Direction.DESCENDING)
+                .limit(1).get().await().documents.firstOrNull()?.let { doc ->
+                    RoomEvent(
+                        id = doc.id,
+                        type = ReactionType.entries.firstOrNull { it.name == doc.getString("type") } ?: ReactionType.HEART,
+                        fromUid = doc.getString("fromUid") ?: "",
+                        fromName = doc.getString("fromName") ?: "",
+                        fromRole = PartnerRole.entries.firstOrNull { it.name == doc.getString("fromRole") } ?: PartnerRole.BOY,
+                        toRole = PartnerRole.entries.firstOrNull { it.name == doc.getString("toRole") } ?: PartnerRole.GIRL,
+                        message = doc.getString("message") ?: "",
+                        createdAtMillis = doc.getLong("createdAtMillis") ?: 0L
+                    )
+                }
+        }.getOrNull()
+
+        val latestPicDrop = runCatching {
+            coupleRef.collection("picDrops")
+                .orderBy("createdAtMillis", Query.Direction.DESCENDING)
+                .limit(1).get().await().documents.firstOrNull()?.let { doc ->
+                    PicDrop(
+                        id = doc.id,
+                        type = PicDropType.entries.firstOrNull { it.name == doc.getString("type") } ?: PicDropType.NOTE,
+                        imageBase64 = doc.getString("imageBase64") ?: "",
+                        text = doc.getString("text") ?: "",
+                        cardColor = doc.getString("cardColor") ?: PicDropCardColor.BUTTER_CREAM.name,
+                        authorUid = doc.getString("authorUid") ?: "",
+                        authorName = doc.getString("authorName") ?: "",
+                        authorRole = PartnerRole.entries.firstOrNull { it.name == doc.getString("authorRole") } ?: PartnerRole.GIRL,
+                        createdAtMillis = doc.getLong("createdAtMillis") ?: 0L
+                    )
+                }
+        }.getOrNull()
+
+        // Lightweight single-doc checks so background SyncWorker never misses Latte/Mood/Draw&Guess alerts
+        val latestLatte = runCatching {
+            val snap = coupleRef.collection("latteArt").document("latest").get().await()
+            if (snap.exists()) {
+                LatteArtPost(
+                    imageBase64 = if ((snap.getString("imageBase64") ?: "").isNotBlank()) "1" else "",
+                    caption = snap.getString("caption") ?: "",
+                    authorName = snap.getString("authorName") ?: "",
+                    authorRole = PartnerRole.entries.firstOrNull { it.name == snap.getString("authorRole") } ?: PartnerRole.GIRL,
+                    updatedAtMillis = snap.getLong("updatedAtMillis") ?: 0L,
+                    commentText = snap.getString("commentText") ?: "",
+                    commentAuthorName = snap.getString("commentAuthorName") ?: "",
+                    commentAuthorRole = PartnerRole.entries.firstOrNull { it.name == snap.getString("commentAuthorRole") } ?: PartnerRole.BOY,
+                    commentUpdatedAtMillis = snap.getLong("commentUpdatedAtMillis") ?: 0L
+                )
+            } else LatteArtPost()
+        }.getOrDefault(LatteArtPost())
+
+        val latestMood = runCatching {
+            coupleRef.collection("moods")
+                .orderBy("updatedAtMillis", Query.Direction.DESCENDING)
+                .limit(1).get().await().documents.firstOrNull()?.let { doc ->
+                    MoodEntry(
+                        dateKey = doc.getString("dateKey") ?: "",
+                        uid = doc.getString("uid") ?: "",
+                        authorName = doc.getString("authorName") ?: "",
+                        authorRole = PartnerRole.entries.firstOrNull { it.name == doc.getString("authorRole") } ?: PartnerRole.GIRL,
+                        mood = MoodType.entries.firstOrNull { it.name == doc.getString("mood") } ?: MoodType.COZY,
+                        reason = doc.getString("reason") ?: "",
+                        updatedAtMillis = doc.getLong("updatedAtMillis") ?: 0L
+                    )
+                }
+        }.getOrNull()
+
+        val latestDrawGuess = runCatching {
+            coupleRef.collection("drawGuess")
+                .orderBy("updatedAtMillis", Query.Direction.DESCENDING)
+                .limit(1).get().await().documents.firstOrNull()?.let { doc ->
+                    DrawGuessRound(
+                        id = doc.id,
+                        drawerUid = doc.getString("drawerUid") ?: "",
+                        drawerName = doc.getString("drawerName") ?: "",
+                        drawerRole = PartnerRole.entries.firstOrNull { it.name == doc.getString("drawerRole") } ?: PartnerRole.GIRL,
+                        category = doc.getString("category") ?: DrawGuessCategory.OTHER.name,
+                        answer = doc.getString("answer") ?: "",
+                        status = DrawGuessStatus.entries.firstOrNull { it.name == doc.getString("status") } ?: DrawGuessStatus.ACTIVE,
+                        createdAtMillis = doc.getLong("createdAtMillis") ?: 0L,
+                        updatedAtMillis = doc.getLong("updatedAtMillis") ?: 0L
+                    )
+                }
+        }.getOrNull()
+
+        val bothValid = me.hasValidLocation && partner.hasValidLocation
+        val distanceKm = if (bothValid) {
+            GeoUtils.haversineKm(me.latitude, me.longitude, partner.latitude, partner.longitude)
+        } else 0.0
+
+        return CoupleRoomState(
+            isLoaded = true,
+            isDemoMode = false,
+            hasFirebaseConfig = true,
+            isSignedInWithGoogle = currentGoogleUser() != null,
+            isPaired = true,
+            coupleId = settings.coupleId,
+            activePairingCode = settings.activePairingCode,
+            myRole = settings.myRole,
+            lightingMode = lightingMode,
+            relationshipStartEpochDay = startEpochDay,
+            me = me,
+            partner = partner,
+            fridgeNote = fridgeNote,
+            latteArt = latestLatte,
+            moods = if (latestMood != null) listOf(latestMood) else emptyList(),
+            picDrops = if (latestPicDrop != null) listOf(latestPicDrop) else emptyList(),
+            drawGuessRounds = if (latestDrawGuess != null) listOf(latestDrawGuess) else emptyList(),
+            milestones = DateUtils.sortMilestones(milestones),
+            latestEvent = latestEvent,
+            distanceKm = distanceKm,
+            hasBothLocations = bothValid
+        )
+    }
+
+    suspend fun refreshMyTelemetry(force: Boolean = true): CoupleRoomState {
         _refreshing.value = true
         return try {
             val telemetry = TelemetryCollector.collect(context)
@@ -1000,22 +1579,44 @@ class CloseByRepository(private val context: Context) {
             if (isLiveFirebase(settings)) {
                 val uid = ensureSignedInUid()
                 if (uid != null) {
-                    val data = mutableMapOf<String, Any>(
-                        "role" to settings.myRole.name,
-                        "name" to settings.myName.trim().ifBlank { "You" }.take(60),
-                        "batteryLevel" to telemetry.batteryLevel,
-                        "isCharging" to telemetry.isCharging,
-                        "lastUpdatedMillis" to now
-                    )
-                    if (telemetry.latitude != null && telemetry.longitude != null) {
-                        data["latitude"] = telemetry.latitude
-                        data["longitude"] = telemetry.longitude
+                    val last = prefs.getLastTelemetryUpload()
+                    val batDelta = kotlin.math.abs(telemetry.batteryLevel - last.battery)
+                    val chgChanged = telemetry.isCharging != last.isCharging
+                    val movedKm = if (telemetry.latitude != null && telemetry.longitude != null &&
+                        last.lat != null && last.lon != null
+                    ) {
+                        GeoUtils.haversineKm(telemetry.latitude, telemetry.longitude, last.lat, last.lon)
+                    } else {
+                        if (telemetry.latitude != null && last.lat == null) 1.0 else 0.0
                     }
-                    FirebaseFirestore.getInstance()
-                        .collection("couples").document(settings.coupleId)
-                        .collection("members").document(uid)
-                        .set(data, SetOptions.merge())
-                        .await()
+                    val ageMs = now - last.timestampMillis
+                    val shouldUpload = force || batDelta >= 2 || chgChanged || movedKm >= 0.05 || ageMs >= 60L * 60L * 1000L
+
+                    if (shouldUpload) {
+                        val data = mutableMapOf<String, Any>(
+                            "role" to settings.myRole.name,
+                            "name" to settings.myName.trim().ifBlank { "You" }.take(60),
+                            "batteryLevel" to telemetry.batteryLevel,
+                            "isCharging" to telemetry.isCharging,
+                            "lastUpdatedMillis" to now
+                        )
+                        if (telemetry.latitude != null && telemetry.longitude != null) {
+                            data["latitude"] = telemetry.latitude
+                            data["longitude"] = telemetry.longitude
+                        }
+                        FirebaseFirestore.getInstance()
+                            .collection("couples").document(settings.coupleId)
+                            .collection("members").document(uid)
+                            .set(data, SetOptions.merge())
+                            .await()
+                        prefs.saveLastTelemetryUpload(
+                            lat = telemetry.latitude,
+                            lon = telemetry.longitude,
+                            battery = telemetry.batteryLevel,
+                            isCharging = telemetry.isCharging,
+                            timestampMillis = now
+                        )
+                    }
                 }
             } else {
                 prefs.updateDemoMyTelemetry(
@@ -1025,8 +1626,13 @@ class CloseByRepository(private val context: Context) {
                     isCharging = telemetry.isCharging
                 )
             }
-            syncWidgetSnapshot()
-            getCurrentSnapshot()
+            val state = if (!force && isLiveFirebase(settings)) {
+                fetchBackgroundSyncSnapshot(settings)
+            } else {
+                getCurrentSnapshot()
+            }
+            syncWidgetSnapshot(preloadedState = state)
+            state
         } catch (e: Exception) {
             _error.value = e.message
             getCurrentSnapshot()
@@ -1035,9 +1641,10 @@ class CloseByRepository(private val context: Context) {
         }
     }
 
-    suspend fun syncWidgetSnapshot() {
-        val state = getCurrentSnapshot()
+    suspend fun syncWidgetSnapshot(preloadedState: CoupleRoomState? = null) {
+        val state = preloadedState ?: getCurrentSnapshot()
         val next = DateUtils.nextUpcomingMilestone(state.milestones)
+        val latestDrop = state.picDrops.maxByOrNull { it.createdAtMillis }
         if (!state.isDemoMode && state.partner.name.isNotBlank()) {
             prefs.setSyncedPartnerName(state.partner.name)
         }
@@ -1046,9 +1653,67 @@ class CloseByRepository(private val context: Context) {
             hasBothLocations = state.hasBothLocations,
             partner = state.partner,
             nextMilestone = next,
-            startEpochDay = state.relationshipStartEpochDay
+            startEpochDay = state.relationshipStartEpochDay,
+            lightingMode = state.lightingMode,
+            latestPicDrop = latestDrop
         )
-        WidgetUpdater.updateAllWidgets(context)
+
+        val manager = runCatching { GlanceAppWidgetManager(context) }.getOrNull()
+        val hasDistanceWidget = manager?.let {
+            runCatching { it.getGlanceIds(DistanceBatteryWidget::class.java).isNotEmpty() }.getOrDefault(true)
+        } ?: true
+        val hasPicDropWidget = manager?.let {
+            runCatching { it.getGlanceIds(PicDropWidget::class.java).isNotEmpty() }.getOrDefault(true)
+        } ?: true
+        val hasAnniversaryWidget = manager?.let {
+            runCatching { it.getGlanceIds(AnniversaryWidget::class.java).isNotEmpty() }.getOrDefault(true)
+        } ?: true
+        val hasDaysWidget = manager?.let {
+            runCatching { it.getGlanceIds(DaysTogetherWidget::class.java).isNotEmpty() }.getOrDefault(true)
+        } ?: true
+
+        // Only decode/write Pic Drop bitmap when widget is placed AND the drop ID changed
+        if (hasPicDropWidget) {
+            val latestId = latestDrop?.id ?: ""
+            val cachedId = prefs.getLastCachedPicDropId()
+            val dropFile = File(context.filesDir, "widget_pic_drop_latest.jpg")
+            if (latestId != cachedId || (latestId.isNotBlank() && !dropFile.exists())) {
+                runCatching {
+                    if (latestDrop != null && latestDrop.imageBase64.isNotBlank() &&
+                        (latestDrop.type == PicDropType.PHOTO || latestDrop.type == PicDropType.SKETCH)
+                    ) {
+                        val bytes = Base64.decode(latestDrop.imageBase64, Base64.DEFAULT)
+                        val tmp = File(context.filesDir, "widget_pic_drop_latest.jpg.tmp")
+                        FileOutputStream(tmp).use { it.write(bytes) }
+                        if (dropFile.exists()) dropFile.delete()
+                        tmp.renameTo(dropFile)
+                    } else if (dropFile.exists()) {
+                        dropFile.delete()
+                    }
+                    prefs.setLastCachedPicDropId(latestId)
+                }
+            }
+        }
+
+        // 1. Update widgets IMMEDIATELY so they never wait behind slow map tile network calls!
+        if (hasDistanceWidget || hasPicDropWidget || hasAnniversaryWidget || hasDaysWidget) {
+            WidgetUpdater.updateAllWidgets(context)
+        }
+
+        // 2. Render map snapshot afterwards; if a new bitmap was written, refresh Distance widget only
+        if (hasDistanceWidget && state.hasBothLocations) {
+            val updatedMap = WidgetMapTileRenderer.renderAndCacheMapBackground(
+                context = context,
+                myLat = state.me.latitude,
+                myLon = state.me.longitude,
+                partnerLat = state.partner.latitude,
+                partnerLon = state.partner.longitude,
+                lightingMode = state.lightingMode
+            )
+            if (updatedMap) {
+                runCatching { DistanceBatteryWidget().updateAll(context) }
+            }
+        }
     }
 
     suspend fun createPairingCode(): PairingResult {

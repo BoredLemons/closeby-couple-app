@@ -5,7 +5,10 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,12 +42,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.closeby.app.BuildConfig
 import com.closeby.app.data.model.CoupleRoomState
+import com.closeby.app.data.model.DrawGuessStatus
 import com.closeby.app.data.model.PartnerRole
+import com.closeby.app.ui.room.rememberDecodedBase64Bitmap
 import com.closeby.app.ui.theme.ClayAvatarBadge
 import com.closeby.app.ui.theme.ClayCard
 import com.closeby.app.ui.theme.ClayPrimaryButton
@@ -56,6 +63,8 @@ import java.time.LocalDate
 @Composable
 fun UsScreen(
     state: CoupleRoomState,
+    onOpenAlbums: () -> Unit,
+    onOpenDrawGuess: () -> Unit,
     onOpenAddMilestone: () -> Unit,
     onDeleteMilestone: (String) -> Unit,
     onUpdateStartDate: (Long) -> Unit,
@@ -69,7 +78,8 @@ fun UsScreen(
     onSimulateMood: () -> Unit,
     onSimulateLowBattery: () -> Unit,
     onResetDemoBattery: () -> Unit,
-    onTogglePartnerStatus: () -> Unit
+    onTogglePartnerStatus: () -> Unit,
+    onSwitchDemoPov: () -> Unit
 ) {
     val colors = CloseByTheme.colors
     val context = LocalContext.current
@@ -195,13 +205,197 @@ fun UsScreen(
             }
         }
 
+        // Albums Entry Card
+        val albumPreviewItems = androidx.compose.runtime.remember(
+            state.roomPhotos,
+            state.latteArt,
+            state.moods,
+            state.picDrops
+        ) {
+            buildAlbumItems(state)
+        }
+        ClayCard(
+            modifier = Modifier.fillMaxWidth(),
+            cornerRadius = 22.dp,
+            onClick = onOpenAlbums
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = "Albums",
+                            color = colors.text,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Black
+                        )
+                        Text(
+                            text = if (albumPreviewItems.isEmpty()) {
+                                "Your shared photos & sketches"
+                            } else {
+                                "${albumPreviewItems.size} saved ${if (albumPreviewItems.size == 1) "memory" else "memories"}"
+                            },
+                            color = colors.subtext,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = colors.surfaceAlt,
+                        border = BorderStroke(1.2.dp, colors.border)
+                    ) {
+                        Text(
+                            text = "Browse",
+                            color = colors.coralDeep,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+                if (albumPreviewItems.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        albumPreviewItems.take(4).forEach { item ->
+                            val bmp = rememberDecodedBase64Bitmap(item.imageBase64, targetSizePx = 140)
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(58.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (item.isSketch) Color(0xFFFFFBF5) else colors.surfaceAlt)
+                                    .border(BorderStroke(1.dp, colors.border), RoundedCornerShape(12.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (bmp != null) {
+                                    Image(
+                                        bitmap = bmp,
+                                        contentDescription = item.areaLabel,
+                                        contentScale = if (item.isSketch) ContentScale.Fit else ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                            }
+                        }
+                        repeat((4 - albumPreviewItems.size).coerceAtLeast(0)) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
+
+        // Play & Games Card (Draw & Guess + future Couple Quiz)
+        val activeDg = state.drawGuessRounds.firstOrNull { it.status == DrawGuessStatus.ACTIVE }
+        val dgStatusLabel = when {
+            activeDg == null -> "Start a round"
+            activeDg.drawerRole != state.myRole -> "Your turn to guess!"
+            else -> "Waiting for ${state.partner.name}..."
+        }
+        ClayCard(
+            modifier = Modifier.fillMaxWidth(),
+            cornerRadius = 22.dp,
+            onClick = onOpenDrawGuess
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = "Play & Games",
+                            color = colors.text,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Black
+                        )
+                        Text(
+                            text = dgStatusLabel,
+                            color = colors.subtext,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    val actionLabel = when {
+                        activeDg == null -> "Play"
+                        activeDg.drawerRole != state.myRole -> "Guess"
+                        else -> "View"
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (activeDg != null && activeDg.drawerRole != state.myRole) colors.coralDeep else colors.surfaceAlt,
+                        border = BorderStroke(
+                            1.2.dp,
+                            if (activeDg != null && activeDg.drawerRole != state.myRole) colors.coralDeep else colors.border
+                        )
+                    ) {
+                        Text(
+                            text = actionLabel,
+                            color = if (activeDg != null && activeDg.drawerRole != state.myRole) Color(0xFFFFFBF5) else colors.text,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = colors.butter,
+                        border = BorderStroke(1.dp, colors.butterDeep)
+                    ) {
+                        Text(
+                            text = "🎨 Draw & Guess",
+                            color = Color(0xFF4A3928),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = colors.surfaceAlt,
+                        border = BorderStroke(1.dp, colors.border)
+                    ) {
+                        Text(
+                            text = "Couple Quiz • Soon",
+                            color = colors.subtext,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+        }
+
         // Milestones Header
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                 Text(
                     text = "Milestones",
                     color = colors.text,
@@ -209,7 +403,7 @@ fun UsScreen(
                     fontWeight = FontWeight.Black
                 )
                 Text(
-                    text = "Syncs to your 2×2 Anniversary Widget",
+                    text = "Syncs to your 1×1 Anniversary Widget",
                     color = colors.subtext,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold
@@ -300,7 +494,7 @@ fun UsScreen(
         }
 
         // Demo Mode Live Testing Controls
-        if (state.isDemoMode) {
+        if (BuildConfig.ENABLE_DEMO_MODE && state.isDemoMode) {
             ClayCard(modifier = Modifier.fillMaxWidth(), containerColor = colors.surfaceAlt) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -312,6 +506,16 @@ fun UsScreen(
                         fontSize = 10.sp,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = 0.8.sp
+                    )
+                    val myLabel = if (state.myRole == PartnerRole.BOY) "Boy" else "Girl"
+                    val otherLabel = if (state.myRole == PartnerRole.BOY) "Girl" else "Boy"
+                    ClayPrimaryButton(
+                        text = "⇄ Switch POV: $myLabel → $otherLabel",
+                        onClick = onSwitchDemoPov,
+                        containerColor = colors.surface,
+                        borderColor = colors.coral,
+                        contentColor = colors.coral,
+                        modifier = Modifier.fillMaxWidth()
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ClayPrimaryButton(

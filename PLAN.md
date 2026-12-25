@@ -3,8 +3,8 @@
 ## 1. Core Product Decisions
 - **Target Audience:** Private 2-user Android app (sideloaded / internal testing for two partners; avoids Play Store multi-tenant complexity and `ACCESS_BACKGROUND_LOCATION` review hurdles).
 - **Platform:** Strictly Android-only (both devices on Android).
-- **Prototype Goal:** Finalize visual design & UX in HTML first, then build a functional 2-phone native Android prototype with real-time sync and working home-screen widgets.
-- **Budget:** $0/month free tier (Firebase Spark).
+- **Current State:** Native Android app is **built and running in production** (`v2.0.1`, `versionCode 6`), with unreleased local work adding Pic Drop, the 4-widget lineup, Demo POV switcher, and battery optimizations.
+- **Budget:** $0/month free tier (Firebase Spark Base64 media, GitHub Releases APKs, Firebase Hosting `version.json`, OpenFreeMap/OSM maps).
 - **Cut Features:**
   - **No Private Chat / Messaging** (handled by WhatsApp).
   - **No Store, Virtual Currency, or Task/Bonus Buttons** (keep the room uncluttered and intimate).
@@ -38,35 +38,53 @@
   - **Fridge / Cabinet** -> Close-up pinned pastel note (synced via Firestore).
   - **Tactile Wall Calendar** -> Monthly grid + Mood & Reason journal.
   - **Polaroids / Shelf Frame** -> Replaceable couple photos.
+  - **Retro Camera (top-left shelf)** -> **Pic Drop** (Photo / Sketch / Note + 20-drop history; coral unread dot).
+  - **Ceramic Latte Mug & Yellow Clip Card (café table)** -> Today's Pour photo post + café note rendered directly on the clip card.
   - **Couple Characters** -> Busy/Free status + poke/heart reactions.
   - **Plush Pet** -> Idle/wander/tap-reaction states.
 
-## 5. Home Screen Widgets (Clay/Felt Styled)
-- **4x2 Distance & Battery Widget:** Both avatars connected by a dotted line, live distance (e.g., `4.2 km`), partner battery % + charging status, last updated timestamp, and tap-to-refresh icon. Tapping opens the Map screen.
-- **2x2 Anniversary Countdown Widget:** Next upcoming milestone title, bold day counter, and target date. Tapping opens the Milestones screen.
+## 5. Home Screen Widgets (Clay/Felt Styled, All Synced to Day/Night Mode)
+- **4×2 Distance, Status & Battery Widget (`DistanceBatteryWidget`, resizable):** Framed **OpenFreeMap Liberty** snapshot (OSM fallback) under a soft Day/Night clay scrim, both avatars connected by a dotted coral line, live distance, partner **Free/Busy status badge**, partner battery % + charging status, last updated timestamp, and tap-to-refresh icon (`updatePeriodMillis="0"`, pushed by `SyncWorker`/app). Opens `Location` tab.
+- **1×1 Pic Drop Widget (`PicDropWidget`, resizable to 2×2+):** Clay-framed polaroid/sketch board showing the newest drop. **Sketches** use `ContentScale.Fit` on warm cream so drawings resize with zero clipping; **Photos** use `Crop`; **Notes** use sticky card color (`updatePeriodMillis="0"`, live-updated when app is open). Opens `Room` + `pic_drop` modal.
+- **1×1 Anniversary Countdown Widget (`AnniversaryWidget`, resizable):** Compact milestone icon, bold coral days-left count (`"ago"` for past dates), and 1-line title (`updatePeriodMillis="21600000"`). Opens `Us` tab.
+- **1×1 Days Together Widget (`DaysTogetherWidget`, resizable):** Compact coral heart + bold live days-together count (`updatePeriodMillis="21600000"`). Opens `Us` tab.
 
-## 6. Phased Build Order
+## 6. Build Status & Roadmap
+> **Note for agents:** Everything under **Completed** is already built in the codebase. Do **not** rebuild or duplicate these items. Check [AGENTS.md](AGENTS.md) for the exact package/file map.
+
+### Completed
 - **Phase 1 (Core Room + Live Presence):**
   - Horizontally scrollable living room + `Location` / `Room` / `Us` navigation.
-  - Globe -> Map screen.
-  - Top Days-Together Pill -> Milestones screen.
+  - Globe -> Couple Map screen (MapLibre + OpenFreeMap Liberty).
+  - Top Days-Together Pill -> Milestones & `Us` screen.
   - Fridge -> Close-up synced pastel note.
-  - Couple Busy/Free status + Poke/Heart reactions.
-  - 4x2 Distance/Battery Widget + 2x2 Anniversary Widget + WorkManager/FCM sync.
+  - Couple Busy/Free status + Poke/Heart reactions + synced Day/Night lighting.
+  - Google Sign-In (Credential Manager) + 6-digit pairing gate + Firestore Security Rules.
 - **Phase 2 (Memories & Life):**
-  - Tactile Calendar + Mood/Reason Journal.
-  - Replaceable Polaroid & frame photo uploads.
-  - Wandering Plush Pet states and animations.
-- **Phase 3 (Do Later — Quality of Life / OTA Updates):**
-  - **Live In-App Self-Updating (No Reinstall Hassle):** Host a tiny `version.json` + signed APK on GitHub Releases or Firebase Hosting (Spark $0/month). On app launch, compare `BuildConfig.VERSION_CODE` against `version.json`; when a newer build is available, show a cozy clay "Update Available" banner that downloads the APK via `DownloadManager` and launches Android's package installer via `FileProvider` + `REQUEST_INSTALL_PACKAGES` so updates install in-place without manual file transfer.
-- **Future Backlog (Subject to `/grill-me` Before Building):**
-  - **Albums:** Browse all previously uploaded photos grouped by area (`Polaroids`, `Picture Frame`, `Today's Pour`, `Mood Calendar`) with delete support.
-  - **Pic Drop:** Quick-drop shared space for pictures, hand-drawn sketches, or short text notes.
-  - **Widgets (1×1 & 1×2):** Compact home screen widgets for Pic Drop, Days Together, Location, and Status.
-  - **Draw & Guess:** Pick a theme + hints, post a drawing, and partner gets up to 3 guesses (pass/fail).
-  - **Couple Quiz:** Answer and compare playful couple questions together.
-  - **Vintage Mini-Fridge Redesign:** Replace the current plain left cabinet/fridge with an actual chunky pastel vintage rounded mini-fridge matching the 3D felt-and-clay miniature style.
-  - *(Completed from earlier backlog: Photo-uploadable Shelf Picture Frame beside camera, Mood Calendar + multi-photo journal, Replaceable Polaroids.)*
+  - Tactile Mood Calendar + multi-photo journal (up to 4 cropped photos/day + lightbox).
+  - Replaceable Polaroids (3) + Shelf Picture Frame (reusable pan/zoom/rotate cropper).
+  - Unified Barista Café Wing (`Today's Pour` latte art photo + café note rendered on clip card).
+  - Interactive orange clay pet cat states & reactions.
+- **Phase 3 (OTA Self-Updating):**
+  - Live in-app updater via Firebase Hosting `version.json` + GitHub Releases APK + `FileProvider` (`AppUpdater.kt` + `android/tools/publish_update.ps1`).
+- **Pic Drop (Completed — local build, pending prod release & `firestore.rules` deploy):**
+  - Retro Camera hotspot with unread coral dot + `PicDropDialog` (Photo 1:1 crop, Sketch 1:1 canvas w/ 6 colors & 3 sizes & Undo/Clear, Note ≤140 chars w/ 4 clay colors).
+  - Rolling 20-drop history in `couples/{coupleId}/picDrops/{dropId}` (owner-only delete) + dedicated `alerts_pic_drop` notification (`1013`).
+- **4-Widget Lineup (Completed — local build):**
+  - Updated `4×2` Distance/Status/Battery w/ OpenFreeMap snapshot & clay border, `1×1` resizable clay-framed Pic Drop (`Fit` for sketches), compact `1×1` Anniversary Countdown, and `1×1` Days Together — all Day/Night synced.
+- **Developer Tools & Battery Optimization Pass (Completed — local build):**
+  - Demo-only **POV Switcher** (`Boy ⇄ Girl`) gated by `BuildConfig.ENABLE_DEMO_MODE`.
+  - Constrained `SyncWorker` (`NetworkType.CONNECTED`), lightweight `fetchBackgroundSyncSnapshot()`, throttled telemetry writes, lifecycle-aware `MainViewModel`/`MainScreen`, lazy MapLibre init, async LRU `BitmapCache` + `LazyRow` thumbnails, `RGB_565` widget bitmaps & `GlanceAppWidgetManager` guards, startup notification spam fix.
+  - Repository guidelines & mandatory UI/UX review gate codified in [AGENTS.md](AGENTS.md).
+
+- **Albums (Completed — local build):**
+  - Accessible from the **Albums** card on `Us` (`AlbumsDialog.kt`) as a symmetrical 2×3 Google Photos `Collections`-style folder overview (`All Memories`, `Polaroids`, `Shelf Frame`, `Today's Pour`, `Moods`, `Pic Drop`), 3-column async downsampled detail grid, pagination for older moods, full-screen clay lightbox, owner-only delete for `Moods`/`Pic Drop`, and clear-photo confirm for shared slots.
+- **Draw & Guess (Completed — local build, pending `firestore.rules` deploy):**
+  - Accessible from the **Play & Games** card on `Us` (`DrawGuessDialog.kt`). One active round at a time, 1:1 sketch canvas (6 colors, 3 sizes, Undo/Clear), categories, up to 2 optional hints, 3 guesses (case-insensitive exact match), last-10 rounds history, `drawGuess` subcollection, and `alerts_games` (`1014`) notifications.
+
+### Remaining Backlog (Subject to `/grill-me` Before Building)
+- **Couple Quiz:** Answer and compare playful couple questions together (future shared Room object: chunky pastel **Mini Tabletop Easel / Wooden Game Box** on the coffee table or shelf for both `Draw & Guess` and `Couple Quiz`).
+- **Vintage Mini-Fridge Redesign:** Replace the current plain left cabinet/fridge with an actual chunky pastel vintage rounded mini-fridge matching the 3D felt-and-clay miniature style.
 - **Completed Diorama Assets:**
   - Cozy living room **with a window** (Day sky + starry twilight Night sky).
   - Default **rug-bonding** scene (boy sitting on rug leaning against couch holding a mug; girl lying on her stomach on rug with pillow & laptop).

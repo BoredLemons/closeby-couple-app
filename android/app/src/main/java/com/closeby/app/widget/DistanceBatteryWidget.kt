@@ -2,10 +2,12 @@ package com.closeby.app.widget
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
@@ -41,6 +43,8 @@ import com.closeby.app.R
 import com.closeby.app.data.local.CloseByPreferences
 import com.closeby.app.data.local.WidgetSnapshot
 import com.closeby.app.data.model.AppTab
+import com.closeby.app.data.model.BusyActivity
+import com.closeby.app.data.model.LightingMode
 import com.closeby.app.data.model.PartnerRole
 import com.closeby.app.util.DateUtils
 import com.closeby.app.util.GeoUtils
@@ -64,60 +68,103 @@ class DistanceBatteryWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val snapshot = CloseByPreferences(context).getWidgetSnapshot()
+        val mapBg = if (snapshot.hasBothLocations) {
+            WidgetMapTileRenderer.loadCachedBitmap(context)
+        } else {
+            null
+        }
         provideContent {
-            DistanceBatteryContent(context, snapshot)
+            DistanceBatteryContent(context, snapshot, mapBg)
         }
     }
 
     @Composable
-    private fun DistanceBatteryContent(context: Context, s: WidgetSnapshot) {
+    private fun DistanceBatteryContent(context: Context, s: WidgetSnapshot, mapBg: Bitmap?) {
         val openMapIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(MainActivity.EXTRA_START_TAB, AppTab.LOCATION.routeKey)
         }
-        val textDark = ColorProvider(Color(0xFF46372E))
-        val textMuted = ColorProvider(Color(0xFF857266))
+        val isNight = s.lightingMode == LightingMode.NIGHT
+        val cardBg = if (isNight) R.drawable.widget_clay_card_bg_night else R.drawable.widget_clay_card_bg
+        val pillBg = if (isNight) R.drawable.widget_soft_pill_bg_night else R.drawable.widget_soft_pill_bg
+        val textDark = ColorProvider(if (isNight) Color(0xFFFFF4E6) else Color(0xFF46372E))
+        val textMuted = ColorProvider(if (isNight) Color(0xFFCBB9A6) else Color(0xFF857266))
         val coral = ColorProvider(Color(0xFFD97A64))
         val creamText = ColorProvider(Color(0xFFFFFBF5))
+        val trackColor = if (isNight) Color(0xFF4A3B31) else Color(0xFFDFD0BE)
         val isLow = s.partnerBattery <= 20
         val batteryFillColor = if (isLow) Color(0xFFD97A64) else Color(0xFF728C7E)
         val myAvatar = if (s.myRole == PartnerRole.BOY) R.drawable.avatar_boy else R.drawable.avatar_girl
         val partnerAvatar = if (s.myRole == PartnerRole.BOY) R.drawable.avatar_girl else R.drawable.avatar_boy
+        val statusText = when {
+            s.partnerIsFree -> "🟢 Free"
+            s.partnerBusyActivity == BusyActivity.READING -> "📖 Busy"
+            else -> "💻 Busy"
+        }
 
         Box(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .background(ImageProvider(R.drawable.widget_clay_card_bg))
+                .background(ImageProvider(cardBg))
                 .clickable(actionStartActivity(openMapIntent))
-                .padding(horizontal = 14.dp, vertical = 12.dp)
+                .padding(if (mapBg != null) 2.dp else 0.dp)
         ) {
-            Column(modifier = GlanceModifier.fillMaxSize()) {
-                // Header row: status + last updated + manual refresh button
+            // Map tile background when cached & both locations available (framed inside clay border!)
+            if (mapBg != null) {
+                Image(
+                    provider = ImageProvider(mapBg),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = GlanceModifier.fillMaxSize().cornerRadius(24.dp)
+                )
+            }
+
+            Column(
+                modifier = GlanceModifier
+                    .fillMaxSize()
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                // Header row: status badge + last updated + manual refresh button
                 Row(
                     modifier = GlanceModifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = "● CLOSEBY",
+                        maxLines = 1,
                         style = TextStyle(color = coral, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     )
+                    Spacer(modifier = GlanceModifier.width(6.dp))
+                    Box(
+                        modifier = GlanceModifier
+                            .background(ImageProvider(pillBg))
+                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = statusText,
+                            maxLines = 1,
+                            style = TextStyle(color = textDark, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        )
+                    }
                     Spacer(modifier = GlanceModifier.defaultWeight())
                     Text(
                         text = DateUtils.formatRelativeTime(s.partnerUpdatedAtMillis),
+                        maxLines = 1,
                         style = TextStyle(color = textMuted, fontSize = 10.sp, fontWeight = FontWeight.Medium)
                     )
                     Spacer(modifier = GlanceModifier.width(6.dp))
                     Box(
                         modifier = GlanceModifier
-                            .size(26.dp)
-                            .background(ImageProvider(R.drawable.widget_soft_pill_bg))
+                            .size(36.dp)
+                            .background(ImageProvider(pillBg))
                             .clickable(actionRunCallback<RefreshTelemetryAction>()),
                         contentAlignment = Alignment.Center
                     ) {
                         Image(
                             provider = ImageProvider(R.drawable.ic_widget_refresh),
                             contentDescription = "Refresh location",
-                            modifier = GlanceModifier.size(14.dp)
+                            colorFilter = ColorFilter.tint(textDark),
+                            modifier = GlanceModifier.size(16.dp)
                         )
                     }
                 }
@@ -138,6 +185,7 @@ class DistanceBatteryWidget : GlanceAppWidget() {
                         )
                         Text(
                             text = s.myName,
+                            maxLines = 1,
                             style = TextStyle(color = textDark, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         )
                     }
@@ -176,6 +224,7 @@ class DistanceBatteryWidget : GlanceAppWidget() {
                         )
                         Text(
                             text = s.partnerName,
+                            maxLines = 1,
                             style = TextStyle(color = textDark, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         )
                     }
@@ -187,7 +236,7 @@ class DistanceBatteryWidget : GlanceAppWidget() {
                 Row(
                     modifier = GlanceModifier
                         .fillMaxWidth()
-                        .background(ImageProvider(R.drawable.widget_soft_pill_bg))
+                        .background(ImageProvider(pillBg))
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -208,7 +257,7 @@ class DistanceBatteryWidget : GlanceAppWidget() {
                             .width(56.dp)
                             .height(8.dp)
                             .cornerRadius(4.dp)
-                            .background(ColorProvider(Color(0xFFDFD0BE))),
+                            .background(ColorProvider(trackColor)),
                         contentAlignment = Alignment.CenterStart
                     ) {
                         Box(

@@ -82,6 +82,7 @@ import com.closeby.app.ui.theme.CloseByTheme
 import com.closeby.app.util.DateUtils
 import com.closeby.app.util.GeoUtils
 import com.closeby.app.util.LatLon
+import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
@@ -159,6 +160,7 @@ fun LocationScreen(
     }
 
     val mapView = remember(context) {
+        runCatching { MapLibre.getInstance(context.applicationContext) }
         MapView(context).apply {
             onCreate(Bundle())
         }

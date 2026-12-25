@@ -40,7 +40,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,6 +64,7 @@ import com.closeby.app.ui.permissions.PermissionsSetupDialog
 import com.closeby.app.ui.room.LatteArtCommentDialog
 import com.closeby.app.ui.room.LatteArtPhotoDialog
 import com.closeby.app.ui.room.MoodCalendarDialog
+import com.closeby.app.ui.room.PicDropDialog
 import com.closeby.app.ui.room.PolaroidsGalleryDialog
 import com.closeby.app.ui.room.RoomScreen
 import com.closeby.app.ui.room.ShelfFrameDialog
@@ -73,6 +75,8 @@ import com.closeby.app.ui.theme.ClayPrimaryButton
 import com.closeby.app.ui.theme.CloseByTheme
 import com.closeby.app.ui.theme.CloseByThemeProvider
 import com.closeby.app.ui.theme.FloatingClayNavBar
+import com.closeby.app.ui.us.AlbumsDialog
+import com.closeby.app.ui.us.DrawGuessDialog
 import com.closeby.app.ui.us.UsScreen
 import com.closeby.app.util.DateUtils
 import com.closeby.app.util.PairingCodeUtils
@@ -81,20 +85,30 @@ import java.time.LocalDate
 @Composable
 fun MainScreen(viewModel: MainViewModel) {
     val context = LocalContext.current
-    val state by viewModel.roomState.collectAsState()
-    val selectedTab by viewModel.selectedTab.collectAsState()
-    val boyBubble by viewModel.boyBubble.collectAsState()
-    val girlBubble by viewModel.girlBubble.collectAsState()
-    val activePoke by viewModel.activePoke.collectAsState()
-    val catAwake by viewModel.catAwake.collectAsState()
-    val catBurstId by viewModel.catBurstId.collectAsState()
-    val toast by viewModel.toastMessage.collectAsState()
-    val pairingFeedback by viewModel.pairingFeedback.collectAsState()
-    val showPermissions by viewModel.showPermissionsDialog.collectAsState()
-    val availableUpdate by viewModel.availableUpdate.collectAsState()
-    val updateProgress by viewModel.updateDownloadProgress.collectAsState()
-    val isDownloadingUpdate by viewModel.isDownloadingUpdate.collectAsState()
-    val updateStatusText by viewModel.updateStatusText.collectAsState()
+    val state by viewModel.roomState.collectAsStateWithLifecycle()
+    val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
+    val boyBubble by viewModel.boyBubble.collectAsStateWithLifecycle()
+    val girlBubble by viewModel.girlBubble.collectAsStateWithLifecycle()
+    val activePoke by viewModel.activePoke.collectAsStateWithLifecycle()
+    val catAwake by viewModel.catAwake.collectAsStateWithLifecycle()
+    val catBurstId by viewModel.catBurstId.collectAsStateWithLifecycle()
+    val toast by viewModel.toastMessage.collectAsStateWithLifecycle()
+    val pairingFeedback by viewModel.pairingFeedback.collectAsStateWithLifecycle()
+    val showPermissions by viewModel.showPermissionsDialog.collectAsStateWithLifecycle()
+    val availableUpdate by viewModel.availableUpdate.collectAsStateWithLifecycle()
+    val updateProgress by viewModel.updateDownloadProgress.collectAsStateWithLifecycle()
+    val isDownloadingUpdate by viewModel.isDownloadingUpdate.collectAsStateWithLifecycle()
+    val updateStatusText by viewModel.updateStatusText.collectAsStateWithLifecycle()
+    val openPicDropModal by viewModel.openPicDropModal.collectAsStateWithLifecycle()
+    val openDrawGuessModal by viewModel.openDrawGuessModal.collectAsStateWithLifecycle()
+    val hasUnreadPicDrop by viewModel.hasUnreadPicDrop.collectAsStateWithLifecycle()
+    val olderMoods by viewModel.olderMoods.collectAsStateWithLifecycle()
+    val isLoadingOlderMoods by viewModel.isLoadingOlderMoods.collectAsStateWithLifecycle()
+    val hasMoreOlderMoods by viewModel.hasMoreOlderMoods.collectAsStateWithLifecycle()
+
+    LaunchedEffect(state) {
+        viewModel.onForegroundRoomState(state)
+    }
 
     var showFridgeModal by remember { mutableStateOf(false) }
     var showCalendarModal by remember { mutableStateOf(false) }
@@ -103,6 +117,7 @@ fun MainScreen(viewModel: MainViewModel) {
     var showLatteArtPhotoModal by remember { mutableStateOf(false) }
     var showLatteArtNoteModal by remember { mutableStateOf(false) }
     var showAddMilestoneModal by remember { mutableStateOf(false) }
+    var showAlbumsModal by remember { mutableStateOf(false) }
     var showSettingsModal by remember { mutableStateOf(false) }
 
     // Strict Startup Front Door Gate: require Google Sign-In AND pairing before entering the room
@@ -147,6 +162,8 @@ fun MainScreen(viewModel: MainViewModel) {
                         onOpenCalendar = { showCalendarModal = true },
                         onOpenPolaroids = { showPolaroidsModal = true },
                         onOpenShelfFrame = { showShelfFrameModal = true },
+                        onOpenPicDrop = viewModel::openPicDrop,
+                        hasUnreadPicDrop = hasUnreadPicDrop,
                         onOpenLatteArtPhoto = { showLatteArtPhotoModal = true },
                         onOpenLatteArtNote = { showLatteArtNoteModal = true },
                         onOpenSettings = { showSettingsModal = true },
@@ -154,6 +171,7 @@ fun MainScreen(viewModel: MainViewModel) {
                         onReaction = viewModel::sendReaction,
                         onSetMyStatus = viewModel::setMyStatus,
                         onTapCat = viewModel::tapCat,
+                        onSwitchDemoPov = viewModel::switchDemoPov,
                         onComingSoon = viewModel::showToast
                     )
 
@@ -164,6 +182,8 @@ fun MainScreen(viewModel: MainViewModel) {
 
                     AppTab.US -> UsScreen(
                         state = state,
+                        onOpenAlbums = { showAlbumsModal = true },
+                        onOpenDrawGuess = viewModel::openDrawGuess,
                         onOpenAddMilestone = { showAddMilestoneModal = true },
                         onDeleteMilestone = viewModel::deleteMilestone,
                         onUpdateStartDate = viewModel::updateRelationshipStart,
@@ -177,7 +197,8 @@ fun MainScreen(viewModel: MainViewModel) {
                         onSimulateMood = viewModel::simulatePartnerMood,
                         onSimulateLowBattery = viewModel::simulateLowBattery,
                         onResetDemoBattery = viewModel::resetDemoBattery,
-                        onTogglePartnerStatus = viewModel::toggleDemoPartnerStatus
+                        onTogglePartnerStatus = viewModel::toggleDemoPartnerStatus,
+                        onSwitchDemoPov = viewModel::switchDemoPov
                     )
                 }
             }
@@ -260,6 +281,17 @@ fun MainScreen(viewModel: MainViewModel) {
                 )
             }
 
+            if (openPicDropModal) {
+                PicDropDialog(
+                    state = state,
+                    onDismiss = viewModel::closePicDrop,
+                    onPostPhoto = viewModel::postPicDropPhoto,
+                    onPostSketch = viewModel::postPicDropSketch,
+                    onPostNote = viewModel::postPicDropNote,
+                    onDeleteDrop = viewModel::deletePicDrop
+                )
+            }
+
             if (showLatteArtPhotoModal) {
                 LatteArtPhotoDialog(
                     state = state,
@@ -285,6 +317,30 @@ fun MainScreen(viewModel: MainViewModel) {
                     statusText = updateStatusText,
                     onUpdateNow = { viewModel.startDownloadAndInstall(context) },
                     onDismiss = viewModel::dismissUpdateDialog
+                )
+            }
+
+            if (showAlbumsModal) {
+                AlbumsDialog(
+                    state = state,
+                    olderMoods = olderMoods,
+                    isLoadingOlderMoods = isLoadingOlderMoods,
+                    hasMoreOlderMoods = hasMoreOlderMoods,
+                    onDismiss = { showAlbumsModal = false },
+                    onLoadOlderMoods = viewModel::loadMoreAlbumMoods,
+                    onClearRoomPhoto = viewModel::clearRoomPhoto,
+                    onClearLatteArt = viewModel::clearLatteArtPhoto,
+                    onRemoveMoodPhoto = viewModel::removeMoodPhoto,
+                    onDeletePicDrop = viewModel::deletePicDrop
+                )
+            }
+
+            if (openDrawGuessModal) {
+                DrawGuessDialog(
+                    state = state,
+                    onDismiss = viewModel::closeDrawGuess,
+                    onCreateRound = viewModel::createDrawGuessRound,
+                    onSubmitGuess = viewModel::submitDrawGuess
                 )
             }
 
