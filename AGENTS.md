@@ -18,7 +18,7 @@
    - Guard widget bitmap writes and map tile fetches with `GlanceAppWidgetManager` placement checks; pass compact `RGB_565` bitmaps over `RemoteViews` Binder IPC.
 5. **Design & Budget Guardrails:**
    - **Aesthetic:** Warm & Cozy matte felt-and-clay 3D miniature style + Warm Lamp Night Mode. Zero gloss, no Catppuccin, no neon/cyberpunk accents.
-   - **Scope:** No private chat/messaging (WhatsApp handles that), no store/virtual currency/task clutter. Keep the Room top bar strictly to `Lighting | Days | Settings`.
+   - **Scope:** Private E2E encrypted messaging is planned in `PLAN.md` (pending `/grill-me`); still no store/virtual currency/task clutter. Keep the Room top bar strictly to `Lighting | Days | Settings`.
    - **Budget:** `$0/month` free tier (Firebase Spark Base64 images under 1 MiB doc limit, GitHub Releases for APKs, Firebase Hosting for `version.json`, OpenFreeMap/OSM for maps). No Cloud Storage or paid APIs (do NOT use CartoDB basemaps that require an API key).
    - **Communication:** Keep user replies short and concise unless asked for detail.
 6. **Production & Deployment Safety:**
@@ -43,7 +43,7 @@
 
 - **Tooling:** AGP `8.7.3`, Kotlin `2.0.21` (Compose plugin), Google Services `4.4.2`, JDK 17 (`C:\Users\Serenio\.jdks\corretto-17.0.4.1`).
 - **App ID / SDK:** `boredlemon.couple_app`, `namespace = "com.closeby.app"`, `minSdk = 26`, `compileSdk = 35`, `targetSdk = 35`, ABIs `arm64-v8a`, `armeabi-v7a`.
-- **Current Version:** `versionCode = 6`, `versionName = "2.0.1"`.
+- **Current Version:** `versionCode = 7`, `versionName = "2.1.0"`.
 - **BuildConfig Flags (`android/app/build.gradle.kts`):**
   - `HAS_FIREBASE_CONFIG`: `true` iff `android/app/google-services.json` exists.
   - `ENABLE_DEMO_MODE`: defaults `true` in debug, forced `false` in `release` and OTA builds (`-PenableDemoMode=false`). Gates Demo Mode toggle and the **Demo POV switcher** (`Boy ⇄ Girl`).
@@ -61,7 +61,7 @@
 | `data/auth/GoogleAuthHelper.kt` | Credential Manager Google Sign-In + FirebaseAuth credential exchange & sign-out. |
 | `data/local/CloseByPreferences.kt` | Preferences DataStore (`closeby_preferences`): settings, notification watermarks, Demo Mode state + `switchDemoPov()`, telemetry upload cache, `WidgetSnapshot`. |
 | `data/location/TelemetryCollector.kt` | Battery state (`ACTION_BATTERY_CHANGED`) + bounded `FusedLocationProviderClient` GPS lookup (`CancellationTokenSource` + 8s timeout). |
-| `data/model/Models.kt` | Shared enums (`LightingMode`, `PartnerRole`, `BusyActivity`, `ReactionType`, `MoodType`, `PhotoSlot`, `PicDropType`, `PicDropCardColor`, `DrawGuessCategory`, `DrawGuessStatus`, `AppTab`) & state models (`CoupleRoomState` with `isLoaded`, `PicDrop`, `DrawGuessRound`, etc.). |
+| `data/model/Models.kt` | Shared enums (`LightingMode`, `PartnerRole`, `BusyActivity`, `ReactionType`, `MoodType`, `PhotoSlot`, `PicDropType`, `PicDropCardColor`, `DrawGuessCategory`, `DrawGuessStatus`, `AlbumReactionType`, `AppTab`) & state models (`CoupleRoomState` with `isLoaded`, `PicDrop`, `DrawGuessRound`, `AlbumReaction`, etc.). |
 | `data/repo/CoupleRepository.kt` | `CloseByRepository`: switches between Firestore real-time listeners and Demo DataStore; pairing, telemetry throttling, CRUD for all subcollections, Base64 compression, lightweight `fetchBackgroundSyncSnapshot()`, and guarded `syncWidgetSnapshot()`. |
 | `data/update/AppUpdater.kt` | Zero-cost OTA updater reading `version.json` and installing APK via `FileProvider`. |
 | `notifications/CloseByNotifications.kt` | 6 channels, 14 unique notification IDs (`1001..1014`). |
@@ -72,9 +72,9 @@
 | `ui/auth/FrontDoorLoginScreen.kt` | Front-door diorama login + 6-digit pairing gate. |
 | `ui/location/LocationScreen.kt` | Lazy MapLibre initialization + live OpenFreeMap Liberty map, teardrop pins, distance, battery, refresh. |
 | `ui/permissions/PermissionsSetupDialog.kt` | Guided location, background location, notifications, and battery optimization prompt. |
-| `ui/room/` | `RoomScreen.kt` (scrollable diorama, hotspots, Retro Camera Pic Drop w/ breathing unread halo, Demo POV pill, `11sp` status pills & `44dp` popover chips), `RoomSceneEngine.kt`, `BitmapCache.kt` (async downsampled LRU cache), `ClayImageCropDialog.kt` (`chrome` tool chips), `LatteArtDialog.kt` (async cached decode, concise non-truncating buttons), `MoodCalendarDialog.kt` (`44dp` nav/close, coral photo pip, async cached thumbnails), `PicDropDialog.kt` (Photo/Sketch/Note, pinned bottom CTA, `FlowRow` empty state, `weight(1f)` swatches, scroll-safe canvas drag, `LazyRow` history), `RoomPhotosDialog.kt` (3-slot Polaroid thumbnail flipper, async cached decode). |
+| `ui/room/` | `RoomScreen.kt` (scrollable diorama, hotspots, Retro Camera Pic Drop w/ breathing unread halo, Demo POV pill, `11sp` status pills & `44dp` popover chips), `RoomSceneEngine.kt`, `BitmapCache.kt` (async downsampled LRU cache), `ClaySketchStudio.kt` (shared 1:1 canvas, 12 preset colors + eraser + custom HSV color picker + pixel eyedropper), `ClayImageCropDialog.kt` (`chrome` tool chips), `LatteArtDialog.kt` (async cached decode, concise non-truncating buttons, clear photo confirm), `MoodCalendarDialog.kt` (`44dp` nav/close, coral photo pip, async cached thumbnails), `PicDropDialog.kt` (Photo/Sketch w/ `ClaySketchStudio`/Note, pinned bottom CTA, `FlowRow` empty state, `weight(1f)` swatches, `LazyRow` history), `RoomPhotosDialog.kt` (3-slot Polaroid thumbnail flipper, async cached decode, clear photo confirm). |
 | `ui/theme/` | `Theme.kt` (`CloseByColors` w/ `lip`, `chrome`, `chromeBorder` tokens + 4-tier tabular `CloseByType` scale), `ClayComponents.kt` (solid matte `ClayCard` w/ optional lip, `ClayPill` using `chrome` + optional `lipColor`, sculpted press-lip `ClayPrimaryButton`, `44dp` `ClayIconButton`), `ClayNavBar.kt` (`292dp` capsule using `chrome`, `11sp` labels). |
-| `ui/us/` | `UsScreen.kt` (tabular days together, Albums preview card, Play & Games card, milestones w/ `NEXT` badge & overflow delete dialog, guided empty state, collapsible Demo Lab accordion + POV switcher), `AlbumsDialog.kt` (Collections overview w/ featured `All Memories` banner, 2×2 mini-collage folder covers, filterable 3-col grid + lightbox + owner/clear delete), `DrawGuessDialog.kt` (1:1 scroll-safe sketch canvas, `weight(1f)` swatches, `ClayIconButton` undo/clear/close, categories, hints, 3-guess rounds, recent history). |
+| `ui/us/` | `UsScreen.kt` (tabular days together, Albums preview card, Play & Games card, milestones w/ `NEXT` badge & overflow delete dialog, guided empty state, collapsible Demo Lab accordion + POV switcher), `AlbumsDialog.kt` (Collections overview w/ featured `All Memories` banner, 2×3 category folders including `Draw & Guess`, 2×2 mini-collage folder covers, filterable 3-col grid w/ reaction badges + lightbox w/ ❤️/😂 reactions & owner/clear/round delete), `DrawGuessDialog.kt` (shared `ClaySketchStudio`, collapsible optional hints, categories, 3-guess rounds, recent history w/ tap-to-delete confirm). |
 | `util/` | `DateUtils.kt`, `GeoUtils.kt`, `PairingCodeUtils.kt`. |
 | `widget/` | `DistanceBatteryWidget.kt` (4×2), `AnniversaryWidget.kt` (1×1), `PicDropWidget.kt` (1×1 resizable, clay frame, `Fit` for sketches), `DaysTogetherWidget.kt` (1×1), `WidgetMapTileRenderer.kt` (OpenFreeMap `MapSnapshotter` + OSM fallback), `WidgetUpdater.kt`. |
 | `worker/SyncWorker.kt` | Network-constrained periodic `CoroutineWorker` + on-demand immediate sync. |
@@ -94,7 +94,8 @@ Default deny catch-all. Private couple data requires `request.auth.uid in couple
   - `moods/{entryId}` — Author-only create/update/delete (`dateKey`, `uid`, `mood`, `reason`, up to 4 Base64 photos `<= 220k` each). Listener limited to recent 90 entries.
   - `photos/{slotId}` — Fixed IDs `polaroid_1|polaroid_2|polaroid_3|shelf_frame` (no delete; `imageBase64 <= 400k`).
   - `picDrops/{dropId}` — Append-only create (`authorUid == auth.uid`), no update, **owner-only delete** (`type`: `PHOTO|SKETCH|NOTE`, `imageBase64 <= 260k`, `text <= 140`, `cardColor`: `BUTTER_CREAM|BLUSH_CORAL|SAGE_MIST|WARM_COCOA`, `authorUid`, `authorName`, `authorRole`, `createdAtMillis`).
-  - `drawGuess/{roundId}` — Drawer create (`ACTIVE`, 0 guesses), **guesser-only update** while `ACTIVE` (`guesses`, `status`, `updatedAtMillis` only; max 3 guesses), drawer-only delete (`category`, `answer <= 60`, `hints <= 2`, `imageBase64 <= 260k`, `status`: `ACTIVE|WON|LOST`).
+  - `drawGuess/{roundId}` — Drawer create (`ACTIVE`, 0 guesses), **guesser-only update** while `ACTIVE` (`guesses`, `status`, `updatedAtMillis` only; max 3 guesses), drawer delete when `ACTIVE` or **either member delete when finished** (`category`, `answer <= 60`, `hints <= 2`, `imageBase64 <= 260k`, `status`: `ACTIVE|WON|LOST`).
+  - `albumReactions/{reactionId}` — Member read; owner create/update/delete (`uid == auth.uid`, immutable `itemId <= 120`, `authorName <= 60`, `authorRole`, `heart: bool`, `laugh: bool`, `updatedAtMillis`). Listener limited to recent 200.
 
 ---
 

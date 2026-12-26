@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.LocalCafe
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -61,13 +62,15 @@ fun LatteArtPhotoDialog(
     state: CoupleRoomState,
     onDismiss: () -> Unit,
     onUploadLatteArtBytes: (ByteArray, String) -> Unit,
-    onSaveCaption: (String) -> Unit
+    onSaveCaption: (String) -> Unit,
+    onClearPhoto: () -> Unit
 ) {
     val colors = CloseByTheme.colors
     val post = state.latteArt
     val isGirl = state.myRole == PartnerRole.GIRL
     var captionDraft by remember(post.caption) { mutableStateOf(post.caption) }
     var pendingCropUri by remember { mutableStateOf<Uri?>(null) }
+    var confirmClear by remember(post.imageBase64) { mutableStateOf(false) }
 
     val decodedBitmap = rememberDecodedBase64Bitmap(post.imageBase64, targetSizePx = 600)
 
@@ -166,6 +169,19 @@ fun LatteArtPhotoDialog(
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
                         )
+                        if (isGirl) {
+                            ClayIconButton(
+                                icon = Icons.Rounded.DeleteOutline,
+                                contentDescription = "Clear latte art photo",
+                                tint = if (colors.isNight) colors.coral else Color(0xFFA44B37),
+                                containerColor = colors.chrome,
+                                borderColor = colors.chromeBorder,
+                                onClick = { confirmClear = !confirmClear },
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(8.dp)
+                            )
+                        }
                     } else {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -217,6 +233,31 @@ fun LatteArtPhotoDialog(
                         ),
                         modifier = Modifier.fillMaxWidth()
                     )
+                    if (confirmClear && decodedBitmap != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ClayPrimaryButton(
+                                text = "Cancel",
+                                onClick = { confirmClear = false },
+                                containerColor = colors.surfaceAlt,
+                                borderColor = colors.border,
+                                contentColor = colors.text,
+                                modifier = Modifier.weight(1f)
+                            )
+                            ClayPrimaryButton(
+                                text = "Clear photo",
+                                onClick = {
+                                    confirmClear = false
+                                    onClearPhoto()
+                                },
+                                containerColor = Color(0xFFA44B37),
+                                borderColor = Color(0xFF7D3424),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)

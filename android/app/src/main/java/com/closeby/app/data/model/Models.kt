@@ -107,6 +107,21 @@ data class DrawGuessRound(
     val updatedAtMillis: Long = 0L
 )
 
+enum class AlbumReactionType(val emoji: String, val label: String) {
+    HEART("❤️", "Love"),
+    LAUGH("😂", "Haha")
+}
+
+data class AlbumReaction(
+    val itemId: String = "",
+    val uid: String = "",
+    val authorName: String = "",
+    val authorRole: PartnerRole = PartnerRole.GIRL,
+    val heart: Boolean = false,
+    val laugh: Boolean = false,
+    val updatedAtMillis: Long = 0L
+)
+
 enum class AppTab(val routeKey: String) {
     LOCATION("location"),
     ROOM("room"),
@@ -220,6 +235,7 @@ data class CoupleRoomState(
     val roomPhotos: Map<String, RoomPhoto> = emptyMap(),
     val picDrops: List<PicDrop> = emptyList(),
     val drawGuessRounds: List<DrawGuessRound> = emptyList(),
+    val albumReactions: List<AlbumReaction> = emptyList(),
     val milestones: List<Milestone> = emptyList(),
     val latestEvent: RoomEvent? = null,
     val distanceKm: Double = 4.2,

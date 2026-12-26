@@ -1,10 +1,16 @@
 package com.closeby.app.ui.us
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,8 +47,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,7 +62,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.closeby.app.data.model.AlbumReaction
+import com.closeby.app.data.model.AlbumReactionType
 import com.closeby.app.data.model.CoupleRoomState
+import com.closeby.app.data.model.DrawGuessStatus
 import com.closeby.app.data.model.MoodEntry
 import com.closeby.app.data.model.PartnerRole
 import com.closeby.app.data.model.PhotoSlot
@@ -70,7 +85,8 @@ enum class AlbumFilter(val label: String, val emptyEmoji: String) {
     SHELF_FRAME("Shelf Frame", "🖼️"),
     LATTE_ART("Today's Pour", "☕"),
     MOODS("Moods", "📅"),
-    PIC_DROP("Pic Drop", "📷")
+    PIC_DROP("Pic Drop", "📷"),
+    DRAW_GUESS("Draw & Guess", "🎨")
 }
 
 private val COLLECTION_FOLDERS = listOf(
@@ -79,7 +95,8 @@ private val COLLECTION_FOLDERS = listOf(
     AlbumFilter.SHELF_FRAME,
     AlbumFilter.LATTE_ART,
     AlbumFilter.MOODS,
-    AlbumFilter.PIC_DROP
+    AlbumFilter.PIC_DROP,
+    AlbumFilter.DRAW_GUESS
 )
 
 sealed interface AlbumDeleteAction {
@@ -87,6 +104,7 @@ sealed interface AlbumDeleteAction {
     data object ClearLatteArt : AlbumDeleteAction
     data class RemoveMoodPhoto(val entry: MoodEntry, val imageIndex: Int) : AlbumDeleteAction
     data class DeletePicDrop(val dropId: String) : AlbumDeleteAction
+    data class DeleteDrawGuess(val roundId: String) : AlbumDeleteAction
 }
 
 data class AlbumItem(
@@ -208,6 +226,27 @@ fun buildAlbumItems(
         }
     }
 
+    // 5. Finished Draw & Guess drawings (active rounds stay hidden to avoid spoiling the answer)
+    state.drawGuessRounds.forEach { round ->
+        if (round.status != DrawGuessStatus.ACTIVE && round.imageBase64.isNotBlank()) {
+            items += AlbumItem(
+                id = "drawguess_${round.id}",
+                filter = AlbumFilter.DRAW_GUESS,
+                areaLabel = "Draw & Guess",
+                imageBase64 = round.imageBase64,
+                isSketch = true,
+                caption = "Answer: ${round.answer}",
+                authorName = round.drawerName.ifBlank { "Partner" },
+                authorRole = round.drawerRole,
+                timestampMillis = round.createdAtMillis,
+                dateLabel = formatAlbumTime(round.createdAtMillis),
+                canDelete = true,
+                isSharedClear = false,
+                deleteAction = AlbumDeleteAction.DeleteDrawGuess(round.id)
+            )
+        }
+    }
+
     return items.sortedByDescending { it.timestampMillis }
 }
 
@@ -222,7 +261,9 @@ fun AlbumsDialog(
     onClearRoomPhoto: (PhotoSlot) -> Unit,
     onClearLatteArt: () -> Unit,
     onRemoveMoodPhoto: (MoodEntry, Int) -> Unit,
-    onDeletePicDrop: (String) -> Unit
+    onDeletePicDrop: (String) -> Unit,
+    onDeleteDrawGuess: (String) -> Unit,
+    onToggleReaction: (String, AlbumReactionType) -> Unit
 ) {
     val colors = CloseByTheme.colors
     // null = Collections folder overview; non-null = opened album detail grid
@@ -234,6 +275,7 @@ fun AlbumsDialog(
         state.latteArt,
         state.moods,
         state.picDrops,
+        state.drawGuessRounds,
         olderMoods,
         state.me.uid,
         state.myRole,
@@ -245,6 +287,10 @@ fun AlbumsDialog(
     val groupedByFilter = remember(allItems) {
         COLLECTION_FOLDERS.associateWith { folder -> allItems.filter { it.filter == folder } }
     }
+    val reactionsByItem = remember(state.albumReactions) {
+        state.albumReactions.groupBy { it.itemId }
+    }
+    val myReactionUid = if (state.isDemoMode) "demo_${state.myRole.name}" else state.me.uid
 
     Dialog(
         onDismissRequest = {
@@ -455,6 +501,7 @@ fun AlbumsDialog(
                             items(folderItems, key = { it.id }) { item ->
                                 AlbumGridTile(
                                     item = item,
+                                    reactions = reactionsByItem[item.id].orEmpty(),
                                     showAreaBadge = currentFolder == AlbumFilter.ALL,
                                     onClick = { selectedItem = item }
                                 )
@@ -492,6 +539,9 @@ fun AlbumsDialog(
     if (activeItem != null) {
         AlbumLightboxDialog(
             item = activeItem,
+            reactions = reactionsByItem[activeItem.id].orEmpty(),
+            myReactionUid = myReactionUid,
+            onToggleReaction = { type -> onToggleReaction(activeItem.id, type) },
             onDismiss = { selectedItem = null },
             onConfirmDelete = {
                 when (val action = activeItem.deleteAction) {
@@ -499,6 +549,7 @@ fun AlbumsDialog(
                     is AlbumDeleteAction.ClearLatteArt -> onClearLatteArt()
                     is AlbumDeleteAction.RemoveMoodPhoto -> onRemoveMoodPhoto(action.entry, action.imageIndex)
                     is AlbumDeleteAction.DeletePicDrop -> onDeletePicDrop(action.dropId)
+                    is AlbumDeleteAction.DeleteDrawGuess -> onDeleteDrawGuess(action.roundId)
                 }
                 selectedItem = null
             }
@@ -646,12 +697,15 @@ private fun AlbumCollectionCard(
 @Composable
 private fun AlbumGridTile(
     item: AlbumItem,
+    reactions: List<AlbumReaction>,
     showAreaBadge: Boolean,
     onClick: () -> Unit
 ) {
     val colors = CloseByTheme.colors
     val bmp = rememberDecodedBase64Bitmap(item.imageBase64, targetSizePx = 220)
     val shape = RoundedCornerShape(14.dp)
+    val heartCount = reactions.count { it.heart }
+    val laughCount = reactions.count { it.laugh }
 
     Box(
         modifier = Modifier
@@ -669,6 +723,30 @@ private fun AlbumGridTile(
                 contentScale = if (item.isSketch) ContentScale.Fit else ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
+        }
+        if (heartCount > 0 || laughCount > 0) {
+            val badgeText = buildString {
+                if (heartCount > 0) append("❤️")
+                if (laughCount > 0) append("😂")
+                val total = heartCount + laughCount
+                if (total > 1) append(" $total")
+            }
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = colors.chrome,
+                border = BorderStroke(1.dp, colors.chromeBorder),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(4.dp)
+            ) {
+                Text(
+                    text = badgeText,
+                    color = colors.text,
+                    style = CloseByType.captionBold,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+            }
         }
         if (showAreaBadge) {
             Surface(
@@ -696,12 +774,19 @@ private fun AlbumGridTile(
 @Composable
 private fun AlbumLightboxDialog(
     item: AlbumItem,
+    reactions: List<AlbumReaction>,
+    myReactionUid: String,
+    onToggleReaction: (AlbumReactionType) -> Unit,
     onDismiss: () -> Unit,
     onConfirmDelete: () -> Unit
 ) {
     val colors = CloseByTheme.colors
     val bmp = rememberDecodedBase64Bitmap(item.imageBase64, targetSizePx = 800)
     var confirmDelete by remember { mutableStateOf(false) }
+    val myReaction = reactions.firstOrNull { it.uid == myReactionUid }
+    val partnerReactions = reactions.filter { it.uid != myReactionUid && (it.heart || it.laugh) }
+    val heartCount = reactions.count { it.heart }
+    val laughCount = reactions.count { it.laugh }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -743,8 +828,7 @@ private fun AlbumLightboxDialog(
                             Text(
                                 text = item.dateLabel,
                                 color = colors.subtext,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
+                                style = CloseByType.caption
                             )
                         }
                     }
@@ -754,6 +838,9 @@ private fun AlbumLightboxDialog(
                         onClick = onDismiss
                     )
                 }
+
+                val myHeart = myReaction?.heart == true
+                val myLaugh = myReaction?.laugh == true
 
                 // Image canvas
                 Box(
@@ -780,6 +867,40 @@ private fun AlbumLightboxDialog(
                             fontWeight = FontWeight.Bold
                         )
                     }
+
+                    // Compact Slack-style reaction chips on bottom-right corner
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 8.dp, bottom = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val heartDesc = if (myHeart) "Remove heart reaction" else "Add heart reaction"
+                        val laughDesc = if (myLaugh) "Remove laugh reaction" else "Add laugh reaction"
+                        CompactReactionChip(
+                            emoji = "❤️",
+                            count = heartCount,
+                            isSelected = myHeart,
+                            contentDesc = if (heartCount > 0) "$heartDesc, $heartCount" else heartDesc,
+                            activeBg = if (colors.isNight) Color(0xFF5A3730) else Color(0xFFF9D8CE),
+                            activeBorder = colors.coral,
+                            activeLip = if (colors.isNight) Color(0xFF3E231D) else colors.coralDeep,
+                            activeTextColor = colors.text,
+                            onClick = { onToggleReaction(AlbumReactionType.HEART) }
+                        )
+                        CompactReactionChip(
+                            emoji = "😂",
+                            count = laughCount,
+                            isSelected = myLaugh,
+                            contentDesc = if (laughCount > 0) "$laughDesc, $laughCount" else laughDesc,
+                            activeBg = colors.butter,
+                            activeBorder = colors.butterDeep,
+                            activeLip = colors.butterDeep,
+                            activeTextColor = Color(0xFF4A3928),
+                            onClick = { onToggleReaction(AlbumReactionType.LAUGH) }
+                        )
+                    }
                 }
 
                 if (item.caption.isNotBlank()) {
@@ -788,6 +909,23 @@ private fun AlbumLightboxDialog(
                         color = colors.text,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                if (partnerReactions.isNotEmpty()) {
+                    val summary = partnerReactions.joinToString(" • ") { r ->
+                        val icons = buildString {
+                            if (r.heart) append("❤️")
+                            if (r.laugh) append("😂")
+                        }
+                        "${r.authorName.ifBlank { "Partner" }} reacted $icons"
+                    }
+                    Text(
+                        text = summary,
+                        color = colors.subtext,
+                        style = CloseByType.caption,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -804,8 +942,7 @@ private fun AlbumLightboxDialog(
                                 Text(
                                     text = "Removes this photo from your shared ${item.areaLabel}.",
                                     color = colors.subtext,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
+                                    style = CloseByType.caption,
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier.fillMaxWidth()
                                 )
@@ -823,15 +960,16 @@ private fun AlbumLightboxDialog(
                                     modifier = Modifier.weight(1f)
                                 )
                                 ClayPrimaryButton(
-                                    text = if (item.isSharedClear) "Clear photo" else "Yes, delete",
+                                    text = if (item.isSharedClear) "Clear photo" else "Delete",
                                     onClick = onConfirmDelete,
-                                    containerColor = colors.coralDeep,
-                                    borderColor = colors.coralDeep,
+                                    containerColor = Color(0xFFA44B37),
+                                    borderColor = Color(0xFF7D3424),
                                     modifier = Modifier.weight(1f)
                                 )
                             }
                         }
                     } else {
+                        val deleteInk = if (colors.isNight) colors.coral else Color(0xFFA44B37)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.End
@@ -839,8 +977,8 @@ private fun AlbumLightboxDialog(
                             Surface(
                                 onClick = { confirmDelete = true },
                                 shape = RoundedCornerShape(14.dp),
-                                color = colors.surfaceAlt,
-                                border = BorderStroke(1.5.dp, colors.coralDeep),
+                                color = colors.surface,
+                                border = BorderStroke(1.5.dp, deleteInk),
                                 modifier = Modifier.defaultMinSize(minHeight = 44.dp)
                             ) {
                                 Row(
@@ -851,12 +989,12 @@ private fun AlbumLightboxDialog(
                                     Icon(
                                         imageVector = Icons.Rounded.DeleteOutline,
                                         contentDescription = actionWord,
-                                        tint = colors.coralDeep,
+                                        tint = deleteInk,
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
                                         text = if (item.isSharedClear) "Clear photo" else "Delete",
-                                        color = colors.coralDeep,
+                                        color = deleteInk,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.ExtraBold
                                     )
@@ -864,7 +1002,95 @@ private fun AlbumLightboxDialog(
                             }
                         }
                     }
+                } else {
+                    Text(
+                        text = "Posted by ${item.authorName} — only they can delete",
+                        color = colors.subtext,
+                        style = CloseByType.caption,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactReactionChip(
+    emoji: String,
+    count: Int,
+    isSelected: Boolean,
+    contentDesc: String,
+    activeBg: Color,
+    activeBorder: Color,
+    activeLip: Color,
+    activeTextColor: Color,
+    onClick: () -> Unit
+) {
+    val colors = CloseByTheme.colors
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.92f else 1f,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMediumLow),
+        label = "reactionChipScale"
+    )
+    val lipHeight by animateDpAsState(
+        targetValue = if (isPressed) 1.dp else 2.dp,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMediumLow),
+        label = "reactionChipLip"
+    )
+    val pillShape = RoundedCornerShape(999.dp)
+
+    Box(
+        modifier = Modifier
+            .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
+            .semantics {
+                selected = isSelected
+                contentDescription = contentDesc
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .shadow(
+                    elevation = if (isPressed) 1.dp else 3.dp,
+                    shape = pillShape,
+                    ambientColor = Color(0x283A291D),
+                    spotColor = Color(0x283A291D)
+                )
+                .clip(pillShape)
+                .background(if (isSelected) activeLip else colors.lip)
+                .padding(bottom = lipHeight)
+        ) {
+            Box(
+                modifier = Modifier
+                    .clip(pillShape)
+                    .background(if (isSelected) activeBg else colors.chrome)
+                    .border(
+                        BorderStroke(1.2.dp, if (isSelected) activeBorder else colors.chromeBorder),
+                        pillShape
+                    )
+                    .padding(horizontal = 9.dp, vertical = 4.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (count > 0) "$emoji $count" else emoji,
+                    color = if (isSelected) activeTextColor else colors.text,
+                    style = CloseByType.captionBold.copy(fontFeatureSettings = "tnum"),
+                    maxLines = 1
+                )
             }
         }
     }

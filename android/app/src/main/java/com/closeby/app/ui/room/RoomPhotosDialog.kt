@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -76,7 +77,8 @@ fun PolaroidsGalleryDialog(
     state: CoupleRoomState,
     onDismiss: () -> Unit,
     onUploadPhoto: (PhotoSlot, ByteArray, String) -> Unit,
-    onSaveCaption: (PhotoSlot, String) -> Unit
+    onSaveCaption: (PhotoSlot, String) -> Unit,
+    onClearPhoto: (PhotoSlot) -> Unit
 ) {
     val colors = CloseByTheme.colors
     val slots = remember {
@@ -224,7 +226,8 @@ fun PolaroidsGalleryDialog(
                         pendingCaption = currentCaption
                         picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     },
-                    onSaveCaption = { cap -> onSaveCaption(activeSlot, cap) }
+                    onSaveCaption = { cap -> onSaveCaption(activeSlot, cap) },
+                    onClearPhoto = { onClearPhoto(activeSlot) }
                 )
             }
         }
@@ -239,7 +242,8 @@ fun ShelfFrameDialog(
     state: CoupleRoomState,
     onDismiss: () -> Unit,
     onUploadPhoto: (PhotoSlot, ByteArray, String) -> Unit,
-    onSaveCaption: (PhotoSlot, String) -> Unit
+    onSaveCaption: (PhotoSlot, String) -> Unit,
+    onClearPhoto: (PhotoSlot) -> Unit
 ) {
     val colors = CloseByTheme.colors
     val slot = PhotoSlot.SHELF_FRAME
@@ -311,7 +315,8 @@ fun ShelfFrameDialog(
                     onPickPhoto = {
                         picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     },
-                    onSaveCaption = { cap -> onSaveCaption(slot, cap) }
+                    onSaveCaption = { cap -> onSaveCaption(slot, cap) },
+                    onClearPhoto = { onClearPhoto(slot) }
                 )
             }
         }
@@ -326,10 +331,12 @@ private fun PolaroidSlotCard(
     externalCaption: String? = null,
     onExternalCaptionChange: ((String) -> Unit)? = null,
     onPickPhoto: (String) -> Unit,
-    onSaveCaption: (String) -> Unit
+    onSaveCaption: (String) -> Unit,
+    onClearPhoto: () -> Unit
 ) {
     val colors = CloseByTheme.colors
     var localCaption by remember(photo.caption) { mutableStateOf(photo.caption) }
+    var confirmClear by remember(slot.id, photo.imageBase64) { mutableStateOf(false) }
     val caption = externalCaption ?: localCaption
     val setCaption: (String) -> Unit = { v ->
         val clipped = v.take(120)
@@ -365,6 +372,17 @@ private fun PolaroidSlotCard(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
+                    ClayIconButton(
+                        icon = Icons.Rounded.DeleteOutline,
+                        contentDescription = "Clear ${slot.label}",
+                        tint = if (colors.isNight) colors.coral else Color(0xFFA44B37),
+                        containerColor = colors.chrome,
+                        borderColor = colors.chromeBorder,
+                        onClick = { confirmClear = !confirmClear },
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(8.dp)
+                    )
                 } else {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("📷", fontSize = 26.sp)
@@ -392,6 +410,32 @@ private fun PolaroidSlotCard(
                 ),
                 modifier = Modifier.fillMaxWidth()
             )
+
+            if (confirmClear && bmp != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ClayPrimaryButton(
+                        text = "Cancel",
+                        onClick = { confirmClear = false },
+                        containerColor = colors.surfaceAlt,
+                        borderColor = colors.border,
+                        contentColor = colors.text,
+                        modifier = Modifier.weight(1f)
+                    )
+                    ClayPrimaryButton(
+                        text = "Clear photo",
+                        onClick = {
+                            confirmClear = false
+                            onClearPhoto()
+                        },
+                        containerColor = Color(0xFFA44B37),
+                        borderColor = Color(0xFF7D3424),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),

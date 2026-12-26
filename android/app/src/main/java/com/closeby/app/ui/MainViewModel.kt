@@ -10,6 +10,7 @@ import com.closeby.app.BuildConfig
 import com.closeby.app.data.auth.GoogleAuthHelper
 import com.closeby.app.data.auth.GoogleSignInResult
 import com.closeby.app.data.local.CloseByPreferences
+import com.closeby.app.data.model.AlbumReactionType
 import com.closeby.app.data.model.AppTab
 import com.closeby.app.data.model.BusyActivity
 import com.closeby.app.data.model.CoupleRoomState
@@ -270,6 +271,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 .onFailure { e -> showToast(e.message ?: "Failed to submit guess") }
+        }
+    }
+
+    fun deleteDrawGuessRound(roundId: String) {
+        viewModelScope.launch {
+            repo.deleteDrawGuessRound(roundId)
+                .onSuccess { showToast("Drawing deleted") }
+                .onFailure { e -> showToast(e.message ?: "Failed to delete drawing") }
+        }
+    }
+
+    fun toggleAlbumReaction(itemId: String, type: AlbumReactionType) {
+        viewModelScope.launch {
+            repo.toggleAlbumReaction(itemId, type)
+                .onFailure { e -> showToast(e.message ?: "Failed to react") }
         }
     }
 

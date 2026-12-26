@@ -3,10 +3,9 @@
 ## 1. Core Product Decisions
 - **Target Audience:** Private 2-user Android app (sideloaded / internal testing for two partners; avoids Play Store multi-tenant complexity and `ACCESS_BACKGROUND_LOCATION` review hurdles).
 - **Platform:** Strictly Android-only (both devices on Android).
-- **Current State:** Native Android app is **built and running in production** (`v2.0.1`, `versionCode 6`), with unreleased local work adding Pic Drop, the 4-widget lineup, Demo POV switcher, and battery optimizations.
+- **Current State:** Native Android app is **live in production** (`v2.1.0`, `versionCode 7`), including Pic Drop, the 4-widget lineup, Albums Collections with compact reactions, Draw & Guess with multi-color studio, Demo POV switcher, and battery optimizations.
 - **Budget:** $0/month free tier (Firebase Spark Base64 media, GitHub Releases APKs, Firebase Hosting `version.json`, OpenFreeMap/OSM maps).
 - **Cut Features:**
-  - **No Private Chat / Messaging** (handled by WhatsApp).
   - **No Store, Virtual Currency, or Task/Bonus Buttons** (keep the room uncluttered and intimate).
   - **No Catppuccin Theme** (committed to the Warm & Cozy felt-and-clay palette + Warm Lamp Night Mode).
 
@@ -67,25 +66,30 @@
   - Interactive orange clay pet cat states & reactions.
 - **Phase 3 (OTA Self-Updating):**
   - Live in-app updater via Firebase Hosting `version.json` + GitHub Releases APK + `FileProvider` (`AppUpdater.kt` + `android/tools/publish_update.ps1`).
-- **Pic Drop (Completed — local build, pending prod release & `firestore.rules` deploy):**
-  - Retro Camera hotspot with unread coral dot + `PicDropDialog` (Photo 1:1 crop, Sketch 1:1 canvas w/ 6 colors & 3 sizes & Undo/Clear, Note ≤140 chars w/ 4 clay colors).
+- **Pic Drop (Completed — live in `v2.1.0`):**
+  - Retro Camera hotspot with unread coral dot + `PicDropDialog` (Photo 1:1 crop, Sketch 1:1 canvas using shared multi-color `ClaySketchStudio` with 12 presets, eraser, custom HSV color picker & eyedropper, Undo/Clear, Note ≤140 chars w/ 4 clay colors).
   - Rolling 20-drop history in `couples/{coupleId}/picDrops/{dropId}` (owner-only delete) + dedicated `alerts_pic_drop` notification (`1013`).
-- **4-Widget Lineup (Completed — local build):**
+- **4-Widget Lineup (Completed — live in `v2.1.0`):**
   - Updated `4×2` Distance/Status/Battery w/ OpenFreeMap snapshot & clay border, `1×1` resizable clay-framed Pic Drop (`Fit` for sketches), compact `1×1` Anniversary Countdown, and `1×1` Days Together — all Day/Night synced.
-- **Developer Tools & Battery Optimization Pass (Completed — local build):**
+- **Developer Tools & Battery Optimization Pass (Completed — live in `v2.1.0`):**
   - Demo-only **POV Switcher** (`Boy ⇄ Girl`) gated by `BuildConfig.ENABLE_DEMO_MODE`.
   - Constrained `SyncWorker` (`NetworkType.CONNECTED`), lightweight `fetchBackgroundSyncSnapshot()`, throttled telemetry writes, lifecycle-aware `MainViewModel`/`MainScreen`, lazy MapLibre init, async LRU `BitmapCache` + `LazyRow` thumbnails, `RGB_565` widget bitmaps & `GlanceAppWidgetManager` guards, startup notification spam fix.
   - Repository guidelines & mandatory UI/UX review gate codified in [AGENTS.md](AGENTS.md).
 
-- **UI/UX Design System & Polish Pass (Completed — `develop` branch):**
+- **UI/UX Design System & Polish Pass (Completed — live in `v2.1.0`):**
   - Codified permanent rules in [UI_UX_DESIGN_SYSTEM.md](UI_UX_DESIGN_SYSTEM.md) (4-tier tabular `CloseByType`, matte `chrome`/`lip` floating-control parity, `44–48dp` ergonomics, crowd-proofed rows, scroll-safe canvas drags, Night Lamp contrast, and pre-merge review gate).
 
-- **Albums (Completed — local build):**
-  - Accessible from the **Albums** card on `Us` (`AlbumsDialog.kt`) as a symmetrical 2×3 Google Photos `Collections`-style folder overview (`All Memories`, `Polaroids`, `Shelf Frame`, `Today's Pour`, `Moods`, `Pic Drop`), 3-column async downsampled detail grid, pagination for older moods, full-screen clay lightbox, owner-only delete for `Moods`/`Pic Drop`, and clear-photo confirm for shared slots.
-- **Draw & Guess (Completed — local build, pending `firestore.rules` deploy):**
-  - Accessible from the **Play & Games** card on `Us` (`DrawGuessDialog.kt`). One active round at a time, 1:1 sketch canvas (6 colors, 3 sizes, Undo/Clear), categories, up to 2 optional hints, 3 guesses (case-insensitive exact match), last-10 rounds history, `drawGuess` subcollection, and `alerts_games` (`1014`) notifications.
+- **Albums (Completed — live in `v2.1.0`):**
+  - Accessible from the **Albums** card on `Us` (`AlbumsDialog.kt`) as a symmetrical 2×3 Google Photos `Collections`-style folder overview (`All Memories`, `Polaroids`, `Shelf Frame`, `Today's Pour`, `Moods`, `Pic Drop`, `Draw & Guess`), 3-column async downsampled detail grid with reaction badges, pagination for older moods, full-screen clay lightbox with compact Slack-style bottom-right ❤️/😂 reaction chips (`albumReactions` subcollection), owner-only delete for `Moods`/`Pic Drop`, finished-round delete for `Draw & Guess`, and clear-photo confirm for shared slots.
+- **Draw & Guess (Completed — live in `v2.1.0`):**
+  - Accessible from the **Play & Games** card on `Us` (`DrawGuessDialog.kt`). One active round at a time, 1:1 shared multi-color `ClaySketchStudio` canvas (12 presets, eraser, custom HSV color picker, eyedropper, Undo/Clear), categories, up to 2 collapsible optional hints, 3 guesses (case-insensitive exact match), last-10 rounds history with delete confirm, `drawGuess` subcollection, and `alerts_games` (`1014`) notifications.
 
 ### Remaining Backlog (Subject to `/grill-me` Before Building)
+- **Private End-to-End Encrypted Messaging (Pending `/grill-me`):**
+  - Floating mid-screen side bar/handle trigger to open the chat drawer.
+  - Standard chat features including replying to messages and sending pictures.
+  - End-to-end encrypted (E2EE); pictures end up only on each other's devices (no permanent cloud photo storage).
+  - Status: Pending `/grill-me` design interview before implementation.
 - **Couple Quiz:** Answer and compare playful couple questions together (future shared Room object: chunky pastel **Mini Tabletop Easel / Wooden Game Box** on the coffee table or shelf for both `Draw & Guess` and `Couple Quiz`).
 - **Vintage Mini-Fridge Redesign:** Replace the current plain left cabinet/fridge with an actual chunky pastel vintage rounded mini-fridge matching the 3D felt-and-clay miniature style.
 - **Completed Diorama Assets:**

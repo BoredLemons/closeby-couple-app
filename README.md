@@ -3,7 +3,7 @@
 > A private, cozy 2-user Android couple app styled as a **Warm & Cozy matte felt-and-clay 3D miniature diorama**, built on a **`$0/month` Firebase Spark** free-tier backend.
 
 - **Platform:** Android only (`boredlemon.couple_app`, `minSdk 26`, `targetSdk 35`)
-- **Latest Prod Release:** `v2.0.1` (`versionCode 6`) — working tree includes unreleased Pic Drop, 4-widget lineup, Demo POV switcher, and battery optimizations
+- **Latest Prod Release:** `v2.1.0` (`versionCode 7`) — includes Pic Drop, 4-widget lineup, Albums Collections with compact ❤️/😂 reactions & delete, Draw & Guess with multi-color studio & optional hints, UI/UX polish, and battery optimizations.
 - **Budget:** `$0/month` (Firebase Spark Base64 media under 1 MiB/doc, GitHub Releases for APKs, Firebase Hosting for `version.json`, OpenFreeMap/OSM for maps)
 
 ---
@@ -11,7 +11,7 @@
 ## Design Philosophy
 
 - **Warm & Cozy Felt-and-Clay Aesthetic:** Tactile matte 3D diorama rooms with synced **Day / Warm Lamp Night Mode**. Zero gloss, no Catppuccin, no neon accents.
-- **Intimate & Uncluttered:** No private chat (WhatsApp handles messaging), no store, no virtual currency, no task clutter. Top Room bar is strictly `Lighting | Days | Settings`.
+- **Intimate & Uncluttered:** No store, no virtual currency, no task clutter. Top Room bar is strictly `Lighting | Days | Settings` (private E2E encrypted messaging is planned as an unobtrusive floating side drawer).
 - **Battery-First:** Network-constrained `WorkManager` sync, lifecycle-aware Firestore listeners, lazy MapLibre initialization, throttled telemetry writes, and off-Main-thread downsampled bitmap caching.
 
 ---
@@ -25,7 +25,7 @@
 - **Mood Calendar:** Color-coded monthly grid with per-partner mood cards, notes, up to 4 cropped photos/day, and tap-to-enlarge lightbox.
 - **Polaroids & Shelf Frame:** 3 wall polaroids + shelf picture frame with reusable pan/zoom/rotate image cropper.
 - **Today's Pour & Café Note:** Ceramic latte art mug photo post + yellow clip-holder note rendered directly on the café table.
-- **Pic Drop (Retro Camera hotspot):** Quick-drop **Photo** (1:1 crop), **Sketch** (1:1 warm-cream canvas, 6 clay colors, 3 brush sizes, Undo/Clear), or **Note** (≤140 chars, 4 clay colors) with a rolling **20-drop history** and owner-only delete.
+- **Pic Drop (Retro Camera hotspot):** Quick-drop **Photo** (1:1 crop), **Sketch** (1:1 warm-cream canvas with shared multi-color `ClaySketchStudio`, 12 presets, eraser, custom HSV color picker & eyedropper, Undo/Clear), or **Note** (≤140 chars, 4 clay colors) with a rolling **20-drop history** and owner-only delete.
 - **Characters & Plush Pet:** Free/Busy status toggle, Poke & Heart reactions with bouncy spring bubbles, and an interactive orange clay cat.
 
 ### Couple Map (`Location` tab)
@@ -35,8 +35,8 @@
 ### Milestones & Settings (`Us` tab)
 - Live **Days Together** counter + editable relationship start date.
 - Shared **Milestones** CRUD synced to the Anniversary widget.
-- **Albums (Collections):** Google Photos `Collections`-style 2×3 folder overview (`All Memories`, `Polaroids`, `Shelf Frame`, `Today's Pour`, `Moods`, `Pic Drop`), 3-column detail grid, older-moods pagination, full-screen clay lightbox, and owner-only / shared-clear delete.
-- **Draw & Guess (`Play & Games`):** 1:1 sketch canvas, categories, up to 2 hints, 3 guesses per round, last-10 history, and dedicated `alerts_games` notifications.
+- **Albums (Collections):** Google Photos `Collections`-style 2×3 folder overview (`All Memories`, `Polaroids`, `Shelf Frame`, `Today's Pour`, `Moods`, `Pic Drop`, `Draw & Guess`), 3-column detail grid with reaction badges, older-moods pagination, full-screen clay lightbox with compact Slack-style bottom-right ❤️/😂 reaction chips, and owner-only / finished-round / shared-clear delete.
+- **Draw & Guess (`Play & Games`):** 1:1 shared multi-color `ClaySketchStudio` canvas (12 presets, eraser, custom HSV color picker, eyedropper), categories, up to 2 collapsible optional hints, 3 guesses per round, last-10 history with delete confirm, and dedicated `alerts_games` notifications.
 - **Account & Pairing:** Google Sign-In (Credential Manager) + 6-digit pairing gate with owner-locked Firestore rules.
 - **In-App OTA Updater:** Reads `version.json` on Firebase Hosting and installs APKs from GitHub Releases via `FileProvider`.
 - **Demo Mode & POV Switcher (`ENABLE_DEMO_MODE` debug builds only):** Test notifications, widgets, and swap live between `Boy ⇄ Girl` perspectives locally without syncing.
@@ -50,17 +50,18 @@
 | **Days Together** | `1×1` (resizable) | Compact coral heart and bold live days-together count. Opens `Us`. |
 
 ### Notifications
-- 5 channels, 13 unique IDs (`1001..1013`): Low Battery, Poke, Heart, Milestone Reminder, Milestone Added, Fridge Note, Latte Photo, Café Comment, Partner Status, Lighting Change, Mood Log, Room Photo, and Pic Drop — deduplicated across foreground & background via `PartnerActionNotifier`.
+- 6 channels, 14 unique IDs (`1001..1014`): Low Battery, Poke, Heart, Milestone Reminder, Milestone Added, Fridge Note, Latte Photo, Café Comment, Partner Status, Lighting Change, Mood Log, Room Photo, Pic Drop, and Draw & Guess — deduplicated across foreground & background via `PartnerActionNotifier`.
 
 ---
 
 ## Plan & Remaining Backlog
 
-All core phases (`Phase 1`, `Phase 2`, `Phase 3 OTA`, `Pic Drop`, `4-Widget Lineup`, `Demo POV Switcher`, and `Battery Optimization Pass`) are **complete**. See [PLAN.md](PLAN.md) for the full breakdown.
+All core phases (`Phase 1`, `Phase 2`, `Phase 3 OTA`, `Pic Drop`, `4-Widget Lineup`, `Albums`, `Draw & Guess`, `Demo POV Switcher`, `UI/UX Design System`, and `Battery Optimization Pass`) are **live in `v2.1.0`**. See [PLAN.md](PLAN.md) for the full breakdown.
 
 **Remaining Backlog** (each goes through `/grill-me` before building):
-1. **Couple Quiz** — Answer and compare playful couple questions together.
-2. **Vintage Mini-Fridge Redesign** — Replace the current left cabinet with a chunky pastel vintage rounded mini-fridge in the 3D felt-and-clay miniature style.
+1. **Private End-to-End Encrypted Messaging** — Floating mid-screen side bar/handle opening a private chat drawer with reply-to-message and device-only encrypted picture delivery.
+2. **Couple Quiz** — Answer and compare playful couple questions together.
+3. **Vintage Mini-Fridge Redesign** — Replace the current left cabinet with a chunky pastel vintage rounded mini-fridge in the 3D felt-and-clay miniature style.
 
 ---
 

@@ -119,7 +119,7 @@ rules_version = '2';
 //   - createdAtMillis: int (required, >= 0)
 //
 // Subcollection: couples/{coupleId}/drawGuess
-// Document ID: {roundId} (drawer creates ACTIVE with 0 guesses & deletes; partner updates guesses/status while ACTIVE)
+// Document ID: {roundId} (drawer creates ACTIVE with 0 guesses; partner updates guesses/status while ACTIVE; only drawer deletes ACTIVE rounds, either member deletes finished rounds)
 // Fields:
 //   - drawerUid: string (required, == request.auth.uid on create, 1..128 chars, immutable)
 //   - drawerName: string (required, 1..60 chars, immutable)
@@ -131,6 +131,17 @@ rules_version = '2';
 //   - guesses: list<string> (required, <= 3 items, each <= 60 chars; empty on create)
 //   - status: string (required, 'ACTIVE' | 'WON' | 'LOST'; 'ACTIVE' on create)
 //   - createdAtMillis: int (required, >= 0, immutable)
+//   - updatedAtMillis: int (required, >= 0)
+//
+// Subcollection: couples/{coupleId}/albumReactions
+// Document ID: {reactionId} (members create/update/delete only their own reaction)
+// Fields:
+//   - itemId: string (required, 1..120 chars, immutable)
+//   - uid: string (required, == request.auth.uid, 1..128 chars, immutable)
+//   - authorName: string (required, 1..60 chars)
+//   - authorRole: string (required, 'BOY' | 'GIRL')
+//   - heart: bool (required)
+//   - laugh: bool (required)
 //   - updatedAtMillis: int (required, >= 0)
 //
 // ===============================================================
@@ -468,6 +479,25 @@ service cloud.firestore {
         isValidEpochMillis(data.updatedAtMillis);
     }
 
+    function isValidAlbumReaction(data) {
+      return hasExactKeys(data, [
+          'itemId',
+          'uid',
+          'authorName',
+          'authorRole',
+          'heart',
+          'laugh',
+          'updatedAtMillis'
+        ]) &&
+        data.itemId is string && data.itemId.size() >= 1 && data.itemId.size() <= 120 &&
+        isValidUid(data.uid) &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+        isValidRole(data.authorRole) &&
+        data.heart is bool &&
+        data.laugh is bool &&
+        isValidEpochMillis(data.updatedAtMillis);
+    }
+
     // Existing member editing fridgeNote, relationshipStartEpochDay, and/or lightingMode only
     function isMemberCoupleUpdate() {
       return request.auth.uid in resource.data.memberUids &&
@@ -633,7 +663,7 @@ service cloud.firestore {
           resource.data.authorUid == request.auth.uid;
       }
 
-      // 10. Shared Draw & Guess rounds (drawer creates/deletes; partner guesses while ACTIVE)
+      // 10. Shared Draw & Guess rounds (drawer creates; partner guesses while ACTIVE; only drawer deletes ACTIVE, either member deletes finished)
       match /drawGuess/{roundId} {
         allow read: if isMember(coupleId);
 
@@ -652,11 +682,29 @@ service cloud.firestore {
           request.resource.data.guesses.size() <= 3;
 
         allow delete: if isMember(coupleId) &&
-          resource.data.drawerUid == request.auth.uid;
+          (resource.data.drawerUid == request.auth.uid || resource.data.status != 'ACTIVE');
+      }
+
+      // 11. Shared album reactions (members manage only their own reaction per item)
+      match /albumReactions/{reactionId} {
+        allow read: if isMember(coupleId);
+
+        allow create: if isMember(coupleId) &&
+          isValidAlbumReaction(request.resource.data) &&
+          request.resource.data.uid == request.auth.uid;
+
+        allow update: if isMember(coupleId) &&
+          isValidAlbumReaction(request.resource.data) &&
+          resource.data.uid == request.auth.uid &&
+          request.resource.data.uid == request.auth.uid &&
+          request.resource.data.itemId == resource.data.itemId;
+
+        allow delete: if isMember(coupleId) &&
+          resource.data.uid == request.auth.uid;
       }
     }
 
-    // 11. Default deny catch-all
+    // 12. Default deny catch-all
     match /{document=**} {
       allow read, write: if false;
     }

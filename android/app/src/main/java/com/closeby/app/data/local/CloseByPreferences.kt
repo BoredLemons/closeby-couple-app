@@ -10,6 +10,8 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.closeby.app.data.model.AlbumReaction
+import com.closeby.app.data.model.AlbumReactionType
 import com.closeby.app.data.model.BusyActivity
 import com.closeby.app.data.model.DrawGuessCategory
 import com.closeby.app.data.model.DrawGuessRound
@@ -116,6 +118,7 @@ data class DemoSnapshot(
     val roomPhotos: Map<String, RoomPhoto> = emptyMap(),
     val picDrops: List<PicDrop> = emptyList(),
     val drawGuessRounds: List<DrawGuessRound> = emptyList(),
+    val albumReactions: List<AlbumReaction> = emptyList(),
     val milestones: List<Milestone> = defaultMilestones()
 )
 
@@ -203,6 +206,7 @@ class CloseByPreferences(private val context: Context) {
         val DEMO_PHOTOS_JSON = stringPreferencesKey("demo_photos_json")
         val DEMO_PIC_DROPS_JSON = stringPreferencesKey("demo_pic_drops_json")
         val DEMO_DRAW_GUESS_JSON = stringPreferencesKey("demo_draw_guess_json")
+        val DEMO_ALBUM_REACTIONS_JSON = stringPreferencesKey("demo_album_reactions_json")
         val DEMO_MILESTONES_JSON = stringPreferencesKey("demo_milestones_json")
 
         // Widget snapshot (shared between Demo & Firebase live sync)
@@ -307,6 +311,7 @@ class CloseByPreferences(private val context: Context) {
             roomPhotos = decodeRoomPhotos(p[Keys.DEMO_PHOTOS_JSON]),
             picDrops = decodePicDrops(p[Keys.DEMO_PIC_DROPS_JSON]),
             drawGuessRounds = decodeDrawGuessRounds(p[Keys.DEMO_DRAW_GUESS_JSON]),
+            albumReactions = decodeAlbumReactions(p[Keys.DEMO_ALBUM_REACTIONS_JSON]),
             milestones = decodeMilestones(p[Keys.DEMO_MILESTONES_JSON])
         )
     }
@@ -706,6 +711,84 @@ class CloseByPreferences(private val context: Context) {
         context.closeByDataStore.edit { p ->
             p[Keys.DEMO_DRAW_GUESS_JSON] = encodeDrawGuessRounds(trimmed)
         }
+    }
+
+    suspend fun deleteDemoDrawGuess(roundId: String) {
+        val current = demoFlow.first().drawGuessRounds.filterNot { it.id == roundId }
+        context.closeByDataStore.edit { p ->
+            p[Keys.DEMO_DRAW_GUESS_JSON] = encodeDrawGuessRounds(current)
+        }
+    }
+
+    suspend fun toggleDemoAlbumReaction(
+        itemId: String,
+        uid: String,
+        authorName: String,
+        authorRole: PartnerRole,
+        type: AlbumReactionType
+    ) {
+        val current = demoFlow.first().albumReactions.toMutableList()
+        val existing = current.firstOrNull { it.itemId == itemId && it.uid == uid }
+        val nextHeart = if (type == AlbumReactionType.HEART) !(existing?.heart ?: false) else (existing?.heart ?: false)
+        val nextLaugh = if (type == AlbumReactionType.LAUGH) !(existing?.laugh ?: false) else (existing?.laugh ?: false)
+        current.removeAll { it.itemId == itemId && it.uid == uid }
+        if (nextHeart || nextLaugh) {
+            current.add(
+                0,
+                AlbumReaction(
+                    itemId = itemId,
+                    uid = uid,
+                    authorName = authorName,
+                    authorRole = authorRole,
+                    heart = nextHeart,
+                    laugh = nextLaugh,
+                    updatedAtMillis = System.currentTimeMillis()
+                )
+            )
+        }
+        context.closeByDataStore.edit { p ->
+            p[Keys.DEMO_ALBUM_REACTIONS_JSON] = encodeAlbumReactions(current.take(200))
+        }
+    }
+
+    private fun encodeAlbumReactions(reactions: List<AlbumReaction>): String {
+        val arr = JSONArray()
+        reactions.take(200).forEach { r ->
+            arr.put(
+                JSONObject()
+                    .put("itemId", r.itemId)
+                    .put("uid", r.uid)
+                    .put("authorName", r.authorName)
+                    .put("authorRole", r.authorRole.name)
+                    .put("heart", r.heart)
+                    .put("laugh", r.laugh)
+                    .put("updatedAtMillis", r.updatedAtMillis)
+            )
+        }
+        return arr.toString()
+    }
+
+    private fun decodeAlbumReactions(raw: String?): List<AlbumReaction> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(
+                        AlbumReaction(
+                            itemId = o.optString("itemId"),
+                            uid = o.optString("uid"),
+                            authorName = o.optString("authorName"),
+                            authorRole = parseRole(o.optString("authorRole"), PartnerRole.GIRL),
+                            heart = o.optBoolean("heart", false),
+                            laugh = o.optBoolean("laugh", false),
+                            updatedAtMillis = o.optLong("updatedAtMillis", 0L)
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
     }
 
     private fun encodeDrawGuessRounds(rounds: List<DrawGuessRound>): String {

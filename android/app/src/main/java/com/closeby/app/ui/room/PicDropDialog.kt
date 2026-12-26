@@ -98,24 +98,6 @@ import com.closeby.app.ui.theme.ClayPrimaryButton
 import com.closeby.app.ui.theme.CloseByTheme
 import com.closeby.app.ui.theme.CloseByType
 import com.closeby.app.util.DateUtils
-import java.io.ByteArrayOutputStream
-
-private val SKETCH_PALETTE = listOf(
-    Color(0xFF46372E), // Espresso
-    Color(0xFFD97A64), // Coral
-    Color(0xFF728C7E), // Sage
-    Color(0xFF6C8EAD), // Dusty Blue
-    Color(0xFFE8B84B), // Butter
-    Color(0xFFFFFBF5)  // Warm Cream White
-)
-
-private val SKETCH_BRUSH_SIZES = listOf(6f, 12f, 22f)
-
-private data class SketchStroke(
-    val color: Color,
-    val widthPx: Float,
-    val points: List<Offset>
-)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -142,9 +124,8 @@ fun PicDropDialog(
     var photoCaption by remember { mutableStateOf("") }
 
     // Sketch state
-    val strokes = remember { mutableStateListOf<SketchStroke>() }
-    var activeStrokePoints by remember { mutableStateOf<List<Offset>>(emptyList()) }
-    var selectedColor by remember { mutableStateOf(SKETCH_PALETTE.first()) }
+    val strokes = remember { mutableStateListOf<ClaySketchStroke>() }
+    var selectedColor by remember { mutableStateOf(CLAY_SKETCH_PRESETS.first()) }
     var brushIndex by remember { mutableIntStateOf(1) }
     var sketchCanvasSize by remember { mutableStateOf(IntSize(1, 1)) }
     var sketchCaption by remember { mutableStateOf("") }
@@ -340,8 +321,7 @@ fun PicDropDialog(
                                     Text(
                                         text = "${dropTypeLabel(selectedDrop.type)} • $timeText",
                                         color = colors.subtext,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold
+                                        style = CloseByType.caption
                                     )
                                 }
                             }
@@ -352,7 +332,7 @@ fun PicDropDialog(
                                             onClick = { confirmDeleteId = null },
                                             shape = RoundedCornerShape(12.dp),
                                             color = colors.surfaceAlt,
-                                            modifier = Modifier.defaultMinSize(minHeight = 40.dp)
+                                            modifier = Modifier.defaultMinSize(minHeight = 44.dp)
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
                                                 Text(
@@ -360,7 +340,7 @@ fun PicDropDialog(
                                                     color = colors.text,
                                                     fontSize = 12.sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                                                 )
                                             }
                                         }
@@ -370,8 +350,8 @@ fun PicDropDialog(
                                                 confirmDeleteId = null
                                             },
                                             shape = RoundedCornerShape(12.dp),
-                                            color = colors.coral,
-                                            modifier = Modifier.defaultMinSize(minHeight = 40.dp)
+                                            color = Color(0xFFA44B37),
+                                            modifier = Modifier.defaultMinSize(minHeight = 44.dp)
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
                                                 Text(
@@ -379,7 +359,7 @@ fun PicDropDialog(
                                                     color = Color(0xFFFFFBF5),
                                                     fontSize = 12.sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                                                 )
                                             }
                                         }
@@ -404,8 +384,7 @@ fun PicDropDialog(
                                 Text(
                                     text = "RECENT DROPS",
                                     color = colors.subtext,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.ExtraBold
+                                    style = CloseByType.captionBold
                                 )
                                 LazyRow(
                                     modifier = Modifier.fillMaxWidth(),
@@ -439,7 +418,7 @@ fun PicDropDialog(
                             Surface(
                                 onClick = { composeTab = tab },
                                 shape = RoundedCornerShape(12.dp),
-                                color = if (active) colors.coral else Color.Transparent,
+                                color = if (active) colors.coralDeep else Color.Transparent,
                                 modifier = Modifier.weight(1f).defaultMinSize(minHeight = 44.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
@@ -526,166 +505,16 @@ fun PicDropDialog(
                         }
 
                         PicDropType.SKETCH -> {
-                            // 1:1 warm-cream sketch canvas
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .aspectRatio(1f)
-                                    .clip(RoundedCornerShape(22.dp))
-                                    .background(Color(0xFFFFFBF5))
-                                    .border(BorderStroke(2.dp, colors.border), RoundedCornerShape(22.dp))
-                                    .onSizeChanged { sketchCanvasSize = it }
-                                    .pointerInput(selectedColor, brushIndex) {
-                                        awaitEachGesture {
-                                            val down = awaitFirstDown(requireUnconsumed = false)
-                                            down.consume()
-                                            activeStrokePoints = listOf(down.position)
-                                            drag(down.id) { change ->
-                                                change.consume()
-                                                activeStrokePoints = activeStrokePoints + change.position
-                                            }
-                                            if (activeStrokePoints.isNotEmpty()) {
-                                                strokes.add(
-                                                    SketchStroke(
-                                                        color = selectedColor,
-                                                        widthPx = SKETCH_BRUSH_SIZES[brushIndex],
-                                                        points = activeStrokePoints
-                                                    )
-                                                )
-                                            }
-                                            activeStrokePoints = emptyList()
-                                        }
-                                    }
-                            ) {
-                                Canvas(modifier = Modifier.fillMaxSize()) {
-                                    fun drawStroke(stroke: SketchStroke) {
-                                        if (stroke.points.size == 1) {
-                                            drawCircle(
-                                                color = stroke.color,
-                                                radius = stroke.widthPx / 2f,
-                                                center = stroke.points.first()
-                                            )
-                                        } else if (stroke.points.size > 1) {
-                                            val path = Path().apply {
-                                                moveTo(stroke.points[0].x, stroke.points[0].y)
-                                                for (i in 1 until stroke.points.size) {
-                                                    lineTo(stroke.points[i].x, stroke.points[i].y)
-                                                }
-                                            }
-                                            drawPath(
-                                                path = path,
-                                                color = stroke.color,
-                                                style = Stroke(
-                                                    width = stroke.widthPx,
-                                                    cap = StrokeCap.Round,
-                                                    join = StrokeJoin.Round
-                                                )
-                                            )
-                                        }
-                                    }
-                                    strokes.forEach { drawStroke(it) }
-                                    if (activeStrokePoints.isNotEmpty()) {
-                                        drawStroke(
-                                            SketchStroke(
-                                                color = selectedColor,
-                                                widthPx = SKETCH_BRUSH_SIZES[brushIndex],
-                                                points = activeStrokePoints
-                                            )
-                                        )
-                                    }
-                                }
-                                if (strokes.isEmpty() && activeStrokePoints.isEmpty()) {
-                                    Text(
-                                        text = "Draw here ✏️",
-                                        color = Color(0xFFB5A495),
-                                        style = CloseByType.bodyBold,
-                                        modifier = Modifier.align(Alignment.Center)
-                                    )
-                                }
-                            }
-
-                            // 6 clay/pastel brush colors (weight(1f) 44dp touch cells around crisp 34dp swatches)
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                SKETCH_PALETTE.forEach { swatch ->
-                                    val active = swatch == selectedColor
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(44.dp)
-                                            .clickable(
-                                                interactionSource = remember { MutableInteractionSource() },
-                                                indication = null
-                                            ) { selectedColor = swatch },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(34.dp)
-                                                .clip(CircleShape)
-                                                .background(swatch)
-                                                .border(
-                                                    width = if (active) 3.dp else 1.5.dp,
-                                                    color = if (active) colors.coral else colors.border,
-                                                    shape = CircleShape
-                                                )
-                                        )
-                                    }
-                                }
-                            }
-
-                            // 3 brush sizes (44dp) + Undo + Clear (ClayIconButton 44dp)
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    SKETCH_BRUSH_SIZES.forEachIndexed { idx, sz ->
-                                        val active = idx == brushIndex
-                                        Box(
-                                            modifier = Modifier
-                                                .size(44.dp)
-                                                .clip(CircleShape)
-                                                .background(if (active) colors.coral.copy(alpha = 0.2f) else colors.surfaceAlt)
-                                                .border(
-                                                    width = 1.5.dp,
-                                                    color = if (active) colors.coral else colors.border,
-                                                    shape = CircleShape
-                                                )
-                                                .clickable { brushIndex = idx },
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size((sz * 0.7f + 4f).dp)
-                                                    .clip(CircleShape)
-                                                    .background(colors.text)
-                                            )
-                                        }
-                                    }
-                                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    ClayIconButton(
-                                        icon = Icons.AutoMirrored.Rounded.Undo,
-                                        contentDescription = "Undo",
-                                        enabled = strokes.isNotEmpty(),
-                                        onClick = { if (strokes.isNotEmpty()) strokes.removeAt(strokes.lastIndex) }
-                                    )
-                                    ClayIconButton(
-                                        icon = Icons.Rounded.Refresh,
-                                        contentDescription = "Clear",
-                                        enabled = strokes.isNotEmpty(),
-                                        tint = colors.coral,
-                                        onClick = { strokes.clear() }
-                                    )
-                                }
-                            }
+                            ClaySketchStudio(
+                                strokes = strokes,
+                                selectedColor = selectedColor,
+                                onSelectColor = { selectedColor = it },
+                                brushIndex = brushIndex,
+                                onSelectBrushIndex = { brushIndex = it },
+                                canvasSize = sketchCanvasSize,
+                                onCanvasSizeChanged = { sketchCanvasSize = it },
+                                placeholder = "Draw here ✏️"
+                            )
 
                             OutlinedTextField(
                                 value = sketchCaption,
@@ -831,7 +660,7 @@ fun PicDropDialog(
                                     composeMode = false
                                     scope.launch {
                                         val bytes = withContext(Dispatchers.Default) {
-                                            renderSketchToJpeg(snapshotStrokes, cw, ch)
+                                            renderClaySketchToJpeg(snapshotStrokes, cw, ch)
                                         }
                                         onPostSketch(bytes, captionCopy)
                                     }
@@ -984,52 +813,4 @@ private fun dropTypeLabel(type: PicDropType): String = when (type) {
     PicDropType.PHOTO -> "Photo"
     PicDropType.SKETCH -> "Sketch"
     PicDropType.NOTE -> "Note"
-}
-
-private fun renderSketchToJpeg(
-    strokes: List<SketchStroke>,
-    canvasW: Int,
-    canvasH: Int
-): ByteArray {
-    val outSize = 600
-    val bitmap = Bitmap.createBitmap(outSize, outSize, Bitmap.Config.ARGB_8888)
-    val canvas = AndroidCanvas(bitmap)
-    canvas.drawColor(AndroidColor.parseColor("#FFFBF5"))
-
-    val sx = outSize.toFloat() / canvasW.coerceAtLeast(1)
-    val sy = outSize.toFloat() / canvasH.coerceAtLeast(1)
-
-    strokes.forEach { stroke ->
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = stroke.color.toArgb()
-            style = if (stroke.points.size == 1) Paint.Style.FILL else Paint.Style.STROKE
-            strokeWidth = stroke.widthPx * ((sx + sy) / 2f)
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
-        }
-        if (stroke.points.size == 1) {
-            val pt = stroke.points.first()
-            canvas.drawCircle(pt.x * sx, pt.y * sy, paint.strokeWidth / 2f, paint)
-        } else if (stroke.points.size > 1) {
-            val path = AndroidPath().apply {
-                moveTo(stroke.points[0].x * sx, stroke.points[0].y * sy)
-                for (i in 1 until stroke.points.size) {
-                    lineTo(stroke.points[i].x * sx, stroke.points[i].y * sy)
-                }
-            }
-            canvas.drawPath(path, paint)
-        }
-    }
-
-    val baos = ByteArrayOutputStream()
-    var quality = 85
-    var bytes: ByteArray
-    do {
-        baos.reset()
-        bitmap.compress(Bitmap.CompressFormat.JPEG, quality, baos)
-        bytes = baos.toByteArray()
-        quality -= 10
-    } while (bytes.size > 180_000 && quality >= 30)
-    bitmap.recycle()
-    return bytes
 }

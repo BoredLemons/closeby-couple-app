@@ -310,7 +310,8 @@ fun UsScreen(
             state.roomPhotos,
             state.latteArt,
             state.moods,
-            state.picDrops
+            state.picDrops,
+            state.drawGuessRounds
         ) {
             buildAlbumItems(state)
         }

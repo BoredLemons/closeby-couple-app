@@ -275,7 +275,8 @@ fun MainScreen(viewModel: MainViewModel) {
                     state = state,
                     onDismiss = { showPolaroidsModal = false },
                     onUploadPhoto = viewModel::uploadRoomPhoto,
-                    onSaveCaption = viewModel::saveRoomPhotoCaption
+                    onSaveCaption = viewModel::saveRoomPhotoCaption,
+                    onClearPhoto = viewModel::clearRoomPhoto
                 )
             }
 
@@ -284,7 +285,8 @@ fun MainScreen(viewModel: MainViewModel) {
                     state = state,
                     onDismiss = { showShelfFrameModal = false },
                     onUploadPhoto = viewModel::uploadRoomPhoto,
-                    onSaveCaption = viewModel::saveRoomPhotoCaption
+                    onSaveCaption = viewModel::saveRoomPhotoCaption,
+                    onClearPhoto = viewModel::clearRoomPhoto
                 )
             }
 
@@ -304,7 +306,8 @@ fun MainScreen(viewModel: MainViewModel) {
                     state = state,
                     onDismiss = { showLatteArtPhotoModal = false },
                     onUploadLatteArtBytes = viewModel::uploadCroppedLatteArt,
-                    onSaveCaption = viewModel::saveLatteArtCaption
+                    onSaveCaption = viewModel::saveLatteArtCaption,
+                    onClearPhoto = viewModel::clearLatteArtPhoto
                 )
             }
 
@@ -338,7 +341,9 @@ fun MainScreen(viewModel: MainViewModel) {
                     onClearRoomPhoto = viewModel::clearRoomPhoto,
                     onClearLatteArt = viewModel::clearLatteArtPhoto,
                     onRemoveMoodPhoto = viewModel::removeMoodPhoto,
-                    onDeletePicDrop = viewModel::deletePicDrop
+                    onDeletePicDrop = viewModel::deletePicDrop,
+                    onDeleteDrawGuess = viewModel::deleteDrawGuessRound,
+                    onToggleReaction = viewModel::toggleAlbumReaction
                 )
             }
 
@@ -347,7 +352,8 @@ fun MainScreen(viewModel: MainViewModel) {
                     state = state,
                     onDismiss = viewModel::closeDrawGuess,
                     onCreateRound = viewModel::createDrawGuessRound,
-                    onSubmitGuess = viewModel::submitDrawGuess
+                    onSubmitGuess = viewModel::submitDrawGuess,
+                    onDeleteRound = viewModel::deleteDrawGuessRound
                 )
             }
 

@@ -13,6 +13,8 @@ import com.closeby.app.data.local.DemoSnapshot
 import com.closeby.app.data.local.PersistedSettings
 import com.closeby.app.data.local.defaultMilestones
 import com.closeby.app.data.location.TelemetryCollector
+import com.closeby.app.data.model.AlbumReaction
+import com.closeby.app.data.model.AlbumReactionType
 import com.closeby.app.data.model.BusyActivity
 import com.closeby.app.data.model.CoupleRoomState
 import com.closeby.app.data.model.DrawGuessCategory
@@ -243,6 +245,7 @@ class CloseByRepository(private val context: Context) {
                 )
             },
             drawGuessRounds = demo.drawGuessRounds,
+            albumReactions = demo.albumReactions,
             milestones = DateUtils.sortMilestones(demo.milestones),
             latestEvent = event,
             distanceKm = distanceKm,
@@ -266,6 +269,7 @@ class CloseByRepository(private val context: Context) {
         var roomPhotos: Map<String, RoomPhoto> = emptyMap()
         var picDrops: List<PicDrop> = emptyList()
         var drawGuessRounds: List<DrawGuessRound> = emptyList()
+        var albumReactions: List<AlbumReaction> = emptyList()
         var milestones: List<Milestone> = emptyList()
         var startEpochDay = key.relationshipStartEpochDay
         var syncedLightingMode = LightingMode.DAY
@@ -301,6 +305,7 @@ class CloseByRepository(private val context: Context) {
                 roomPhotos = roomPhotos,
                 picDrops = picDrops,
                 drawGuessRounds = drawGuessRounds,
+                albumReactions = albumReactions,
                 milestones = DateUtils.sortMilestones(milestones),
                 latestEvent = latestEvent,
                 distanceKm = distanceKm,
@@ -511,6 +516,28 @@ class CloseByRepository(private val context: Context) {
                             guesses = (doc.get("guesses") as? List<*>)?.mapNotNull { it as? String } ?: emptyList(),
                             status = DrawGuessStatus.entries.firstOrNull { it.name == statusRaw } ?: DrawGuessStatus.ACTIVE,
                             createdAtMillis = doc.getLong("createdAtMillis") ?: 0L,
+                            updatedAtMillis = doc.getLong("updatedAtMillis") ?: 0L
+                        )
+                    }
+                    if (coupleLoaded) trySend(buildState())
+                }
+            }
+
+        regs += coupleRef.collection("albumReactions")
+            .orderBy("updatedAtMillis", Query.Direction.DESCENDING)
+            .limit(200)
+            .addSnapshotListener { snap, _ ->
+                if (snap != null) {
+                    albumReactions = snap.documents.mapNotNull { doc ->
+                        val itemId = doc.getString("itemId") ?: return@mapNotNull null
+                        val roleRaw = doc.getString("authorRole")
+                        AlbumReaction(
+                            itemId = itemId,
+                            uid = doc.getString("uid") ?: "",
+                            authorName = doc.getString("authorName") ?: "",
+                            authorRole = PartnerRole.entries.firstOrNull { it.name == roleRaw } ?: PartnerRole.GIRL,
+                            heart = doc.getBoolean("heart") ?: false,
+                            laugh = doc.getBoolean("laugh") ?: false,
                             updatedAtMillis = doc.getLong("updatedAtMillis") ?: 0L
                         )
                     }
@@ -1257,6 +1284,62 @@ class CloseByRepository(private val context: Context) {
         nextStatus
     }
 
+    suspend fun deleteDrawGuessRound(roundId: String): Result<Unit> = runCatching {
+        val settings = prefs.settingsFlow.first()
+        if (isLiveFirebase(settings)) {
+            FirebaseFirestore.getInstance()
+                .collection("couples").document(settings.coupleId)
+                .collection("drawGuess").document(roundId)
+                .delete()
+                .await()
+        } else {
+            prefs.deleteDemoDrawGuess(roundId)
+        }
+    }
+
+    suspend fun toggleAlbumReaction(itemId: String, type: AlbumReactionType): Result<Unit> = runCatching {
+        val cleanItemId = itemId.trim().take(120)
+        if (cleanItemId.isBlank()) error("Invalid album item.")
+        val settings = prefs.settingsFlow.first()
+        val safeName = settings.myName.trim().ifBlank { "You" }.take(60)
+        if (isLiveFirebase(settings)) {
+            val uid = ensureSignedInUid() ?: error("Please sign in first.")
+            val safeKey = cleanItemId.replace(Regex("[^A-Za-z0-9_-]"), "_").take(100)
+            val docRef = FirebaseFirestore.getInstance()
+                .collection("couples").document(settings.coupleId)
+                .collection("albumReactions").document("${safeKey}_$uid")
+            val existing = docRef.get().await()
+            val curHeart = if (existing.exists()) existing.getBoolean("heart") ?: false else false
+            val curLaugh = if (existing.exists()) existing.getBoolean("laugh") ?: false else false
+            val nextHeart = if (type == AlbumReactionType.HEART) !curHeart else curHeart
+            val nextLaugh = if (type == AlbumReactionType.LAUGH) !curLaugh else curLaugh
+            if (!nextHeart && !nextLaugh) {
+                if (existing.exists()) docRef.delete().await()
+            } else {
+                docRef.set(
+                    mapOf(
+                        "itemId" to cleanItemId,
+                        "uid" to uid,
+                        "authorName" to safeName,
+                        "authorRole" to settings.myRole.name,
+                        "heart" to nextHeart,
+                        "laugh" to nextLaugh,
+                        "updatedAtMillis" to System.currentTimeMillis()
+                    )
+                ).await()
+            }
+        } else {
+            // Role-scoped demo UID so swapping Demo POV lets you test both partners reacting!
+            prefs.toggleDemoAlbumReaction(
+                itemId = cleanItemId,
+                uid = "demo_${settings.myRole.name}",
+                authorName = safeName,
+                authorRole = settings.myRole,
+                type = type
+            )
+        }
+    }
+
     suspend fun clearRoomPhoto(slot: PhotoSlot): Result<Unit> = runCatching {
         val settings = prefs.settingsFlow.first()
         val cleared = RoomPhoto(
@@ -1265,7 +1348,7 @@ class CloseByRepository(private val context: Context) {
             caption = "",
             authorName = settings.myName.trim().ifBlank { "You" }.take(60),
             authorRole = settings.myRole,
-            updatedAtMillis = System.currentTimeMillis()
+            updatedAtMillis = 0L
         )
         writeRoomPhoto(settings, cleared)
     }
@@ -1278,7 +1361,7 @@ class CloseByRepository(private val context: Context) {
             caption = "",
             authorName = settings.myName.trim().ifBlank { "You" }.take(60),
             authorRole = settings.myRole,
-            updatedAtMillis = System.currentTimeMillis()
+            updatedAtMillis = 0L
         )
         writeLatteArtPost(settings, cleared)
     }

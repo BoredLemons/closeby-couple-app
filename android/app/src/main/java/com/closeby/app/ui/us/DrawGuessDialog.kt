@@ -39,6 +39,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -76,7 +77,11 @@ import com.closeby.app.data.model.CoupleRoomState
 import com.closeby.app.data.model.DrawGuessCategory
 import com.closeby.app.data.model.DrawGuessRound
 import com.closeby.app.data.model.DrawGuessStatus
+import com.closeby.app.ui.room.CLAY_SKETCH_PRESETS
+import com.closeby.app.ui.room.ClaySketchStroke
+import com.closeby.app.ui.room.ClaySketchStudio
 import com.closeby.app.ui.room.rememberDecodedBase64Bitmap
+import com.closeby.app.ui.room.renderClaySketchToJpeg
 import com.closeby.app.ui.theme.ClayAvatarBadge
 import com.closeby.app.ui.theme.ClayCard
 import com.closeby.app.ui.theme.ClayIconButton
@@ -88,30 +93,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 
-private val DG_PALETTE = listOf(
-    Color(0xFF46372E), // Espresso
-    Color(0xFFD97A64), // Coral
-    Color(0xFF728C7E), // Sage
-    Color(0xFF6C8EAD), // Dusty Blue
-    Color(0xFFE8B84B), // Butter
-    Color(0xFFFFFBF5)  // Warm Cream White
-)
-
-private val DG_BRUSH_SIZES = listOf(6f, 12f, 22f)
-
-private data class DgStroke(
-    val color: Color,
-    val widthPx: Float,
-    val points: List<Offset>
-)
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DrawGuessDialog(
     state: CoupleRoomState,
     onDismiss: () -> Unit,
     onCreateRound: (ByteArray, String, DrawGuessCategory, List<String>) -> Unit,
-    onSubmitGuess: (DrawGuessRound, String) -> Unit
+    onSubmitGuess: (DrawGuessRound, String) -> Unit,
+    onDeleteRound: (String) -> Unit
 ) {
     val colors = CloseByTheme.colors
     val scope = rememberCoroutineScope()
@@ -124,9 +113,9 @@ fun DrawGuessDialog(
     var answerInput by remember { mutableStateOf("") }
     var hint1 by remember { mutableStateOf("") }
     var hint2 by remember { mutableStateOf("") }
-    val strokes = remember { mutableStateListOf<DgStroke>() }
-    var activePoints by remember { mutableStateOf<List<Offset>>(emptyList()) }
-    var brushColor by remember { mutableStateOf(DG_PALETTE.first()) }
+    var showOptionalHints by remember { mutableStateOf(false) }
+    val strokes = remember { mutableStateListOf<ClaySketchStroke>() }
+    var brushColor by remember { mutableStateOf(CLAY_SKETCH_PRESETS.first()) }
     var brushIdx by remember { mutableIntStateOf(1) }
     var canvasSize by remember { mutableStateOf(IntSize(1, 1)) }
     var isSending by remember { mutableStateOf(false) }
@@ -134,6 +123,7 @@ fun DrawGuessDialog(
     // Guesser state
     var guessInput by remember(activeRound?.id) { mutableStateOf("") }
     var revealedHints by remember(activeRound?.id) { mutableStateOf(setOf<Int>()) }
+    var confirmDeleteRoundId by remember { mutableStateOf<String?>(null) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -228,8 +218,7 @@ fun DrawGuessDialog(
                             Text(
                                 text = "${cat.emoji} ${cat.label}",
                                 color = colors.text,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.ExtraBold,
+                                style = CloseByType.captionBold,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
@@ -267,8 +256,7 @@ fun DrawGuessDialog(
                             Text(
                                 "Tried:",
                                 color = colors.subtext,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
+                                style = CloseByType.captionBold,
                                 modifier = Modifier.align(Alignment.CenterVertically)
                             )
                             activeRound.guesses.forEach { g ->
@@ -280,11 +268,10 @@ fun DrawGuessDialog(
                                     Text(
                                         text = g,
                                         color = colors.text,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
+                                        style = CloseByType.captionBold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                                     )
                                 }
                             }
@@ -334,7 +321,7 @@ fun DrawGuessDialog(
                             modifier = Modifier.fillMaxWidth()
                         )
                     } else {
-                        // Drawer waiting card
+                        // Drawer waiting card + option to cancel/delete active round
                         Surface(
                             shape = RoundedCornerShape(16.dp),
                             color = colors.butter,
@@ -344,7 +331,7 @@ fun DrawGuessDialog(
                             Column(
                                 modifier = Modifier.padding(14.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
                                     text = "Secret Answer: ${activeRound.answer}",
@@ -355,9 +342,62 @@ fun DrawGuessDialog(
                                 Text(
                                     text = "${activeRound.guesses.size}/3 guesses used • Waiting for ${state.partner.name}",
                                     color = Color(0xFF6B5335),
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold
                                 )
+                                if (confirmDeleteRoundId == activeRound.id) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        ClayPrimaryButton(
+                                            text = "Keep",
+                                            onClick = { confirmDeleteRoundId = null },
+                                            containerColor = colors.surfaceAlt,
+                                            borderColor = colors.border,
+                                            contentColor = colors.text,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        ClayPrimaryButton(
+                                            text = "Delete",
+                                            onClick = {
+                                                onDeleteRound(activeRound.id)
+                                                confirmDeleteRoundId = null
+                                            },
+                                            containerColor = Color(0xFFA44B37),
+                                            borderColor = Color(0xFF7D3424),
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                } else {
+                                    val deleteInk = if (colors.isNight) colors.coral else Color(0xFFA44B37)
+                                    Surface(
+                                        onClick = { confirmDeleteRoundId = activeRound.id },
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = colors.surface,
+                                        border = BorderStroke(1.2.dp, deleteInk),
+                                        modifier = Modifier.defaultMinSize(minHeight = 44.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            androidx.compose.material3.Icon(
+                                                imageVector = Icons.Rounded.DeleteOutline,
+                                                contentDescription = "Delete round",
+                                                tint = deleteInk,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Text(
+                                                text = "Delete round",
+                                                color = deleteInk,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.ExtraBold
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -389,155 +429,17 @@ fun DrawGuessDialog(
                         }
                     }
 
-                    // 1:1 Sketch Canvas
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(1f)
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(Color(0xFFFFFBF5))
-                            .border(BorderStroke(2.dp, colors.border), RoundedCornerShape(22.dp))
-                            .onSizeChanged { canvasSize = it }
-                            .pointerInput(brushColor, brushIdx) {
-                                awaitEachGesture {
-                                    val down = awaitFirstDown(requireUnconsumed = false)
-                                    down.consume()
-                                    activePoints = listOf(down.position)
-                                    drag(down.id) { change ->
-                                        change.consume()
-                                        activePoints = activePoints + change.position
-                                    }
-                                    if (activePoints.isNotEmpty()) {
-                                        strokes.add(DgStroke(brushColor, DG_BRUSH_SIZES[brushIdx], activePoints))
-                                    }
-                                    activePoints = emptyList()
-                                }
-                            }
-                    ) {
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            fun drawOne(s: DgStroke) {
-                                if (s.points.size == 1) {
-                                    drawCircle(s.color, s.widthPx / 2f, s.points.first())
-                                } else if (s.points.size > 1) {
-                                    val path = Path().apply {
-                                        moveTo(s.points[0].x, s.points[0].y)
-                                        for (i in 1 until s.points.size) lineTo(s.points[i].x, s.points[i].y)
-                                    }
-                                    drawPath(
-                                        path = path,
-                                        color = s.color,
-                                        style = Stroke(s.widthPx, cap = StrokeCap.Round, join = StrokeJoin.Round)
-                                    )
-                                }
-                            }
-                            strokes.forEach { drawOne(it) }
-                            if (activePoints.isNotEmpty()) drawOne(DgStroke(brushColor, DG_BRUSH_SIZES[brushIdx], activePoints))
-                        }
-                        if (strokes.isEmpty() && activePoints.isEmpty()) {
-                            Text(
-                                text = "Sketch your clue here 🎨",
-                                color = Color(0xFF8F7C6C),
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.align(Alignment.Center)
-                            )
-                        }
-                    }
-
-                    // Palette (weight(1f) 44dp touch cells around 34dp swatches; cream swatch labeled as eraser)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        DG_PALETTE.forEach { swatch ->
-                            val active = swatch == brushColor
-                            val isEraser = swatch == Color(0xFFFFFBF5)
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(44.dp)
-                                    .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null
-                                    ) { brushColor = swatch },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(CircleShape)
-                                        .background(swatch)
-                                        .border(
-                                            width = if (active) 3.dp else 1.5.dp,
-                                            color = if (active) colors.coral else colors.border,
-                                            shape = CircleShape
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (isEraser) {
-                                        Text(
-                                            text = "E",
-                                            color = Color(0xFF6B5B4E),
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Black
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Brush sizes + Undo / Clear (dimmed when disabled)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            DG_BRUSH_SIZES.forEachIndexed { idx, sz ->
-                                val active = idx == brushIdx
-                                Box(
-                                    modifier = Modifier
-                                        .size(44.dp)
-                                        .clip(CircleShape)
-                                        .clickable { brushIdx = idx },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(34.dp)
-                                            .clip(CircleShape)
-                                            .background(if (active) colors.coral.copy(alpha = 0.2f) else colors.surfaceAlt)
-                                            .border(1.5.dp, if (active) colors.coral else colors.border, CircleShape),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size((sz * 0.7f + 4f).dp)
-                                                .clip(CircleShape)
-                                                .background(colors.text)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            val canEdit = strokes.isNotEmpty() && !isSending
-                            ClayIconButton(
-                                icon = Icons.AutoMirrored.Rounded.Undo,
-                                contentDescription = "Undo",
-                                enabled = canEdit,
-                                onClick = { if (strokes.isNotEmpty()) strokes.removeAt(strokes.lastIndex) }
-                            )
-                            ClayIconButton(
-                                icon = Icons.Rounded.Refresh,
-                                contentDescription = "Clear",
-                                enabled = canEdit,
-                                tint = colors.coral,
-                                onClick = { strokes.clear() }
-                            )
-                        }
-                    }
+                    ClaySketchStudio(
+                        strokes = strokes,
+                        selectedColor = brushColor,
+                        onSelectColor = { brushColor = it },
+                        brushIndex = brushIdx,
+                        onSelectBrushIndex = { brushIdx = it },
+                        canvasSize = canvasSize,
+                        onCanvasSizeChanged = { canvasSize = it },
+                        placeholder = "Sketch your clue here 🎨",
+                        enabled = !isSending
+                    )
 
                     OutlinedTextField(
                         value = answerInput,
@@ -554,14 +456,42 @@ fun DrawGuessDialog(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    val hintCount = listOf(hint1, hint2).count { it.isNotBlank() }
+                    Surface(
+                        onClick = { showOptionalHints = !showOptionalHints },
+                        shape = RoundedCornerShape(12.dp),
+                        color = colors.surfaceAlt,
+                        border = BorderStroke(1.2.dp, if (hintCount > 0) colors.butterDeep else colors.border),
+                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 44.dp)
                     ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = when {
+                                    showOptionalHints -> "Hide optional hints"
+                                    hintCount > 0 -> "Optional hints ($hintCount/2 added)"
+                                    else -> "+ Add optional hints (0/2)"
+                                },
+                                color = colors.text,
+                                style = CloseByType.captionBold
+                            )
+                            Text(
+                                text = if (showOptionalHints) "▴" else "▾",
+                                color = colors.subtext,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
+
+                    if (showOptionalHints) {
                         OutlinedTextField(
                             value = hint1,
                             onValueChange = { if (it.length <= 60) hint1 = it },
-                            label = { Text("Hint 1") },
+                            label = { Text("Hint 1 (optional)") },
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp),
                             colors = OutlinedTextFieldDefaults.colors(
@@ -570,12 +500,12 @@ fun DrawGuessDialog(
                                 focusedBorderColor = colors.coral,
                                 unfocusedBorderColor = colors.border
                             ),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.fillMaxWidth()
                         )
                         OutlinedTextField(
                             value = hint2,
                             onValueChange = { if (it.length <= 60) hint2 = it },
-                            label = { Text("Hint 2") },
+                            label = { Text("Hint 2 (optional)") },
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp),
                             colors = OutlinedTextFieldDefaults.colors(
@@ -584,7 +514,7 @@ fun DrawGuessDialog(
                                 focusedBorderColor = colors.coral,
                                 unfocusedBorderColor = colors.border
                             ),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
                 }
@@ -599,76 +529,108 @@ fun DrawGuessDialog(
                             .background(colors.border)
                     )
                     Text(
-                        text = "RECENT ROUNDS",
+                        text = "RECENT ROUNDS (tap to delete)",
                         color = colors.subtext,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.ExtraBold
+                        style = CloseByType.captionBold
                     )
                     finishedRounds.take(10).forEach { round ->
                         val cat = DrawGuessCategory.fromName(round.category)
                         val thumb = rememberDecodedBase64Bitmap(round.imageBase64, targetSizePx = 120)
                         val won = round.status == DrawGuessStatus.WON
+                        val expanded = confirmDeleteRoundId == round.id
                         Surface(
+                            onClick = {
+                                confirmDeleteRoundId = if (expanded) null else round.id
+                            },
                             shape = RoundedCornerShape(14.dp),
                             color = colors.surfaceAlt,
-                            border = BorderStroke(1.dp, colors.border),
+                            border = BorderStroke(1.dp, if (expanded) colors.coral else colors.border),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Row(
-                                modifier = Modifier.padding(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(44.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(Color(0xFFFFFBF5))
-                                        .border(BorderStroke(1.dp, colors.border), RoundedCornerShape(10.dp)),
-                                    contentAlignment = Alignment.Center
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    if (thumb != null) {
-                                        Image(
-                                            bitmap = thumb,
-                                            contentDescription = round.answer,
-                                            contentScale = ContentScale.Fit,
-                                            modifier = Modifier.fillMaxSize()
+                                    Box(
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(Color(0xFFFFFBF5))
+                                            .border(BorderStroke(1.dp, colors.border), RoundedCornerShape(10.dp)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (thumb != null) {
+                                            Image(
+                                                bitmap = thumb,
+                                                contentDescription = round.answer,
+                                                contentScale = ContentScale.Fit,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        } else {
+                                            Text(cat.emoji, fontSize = 16.sp)
+                                        }
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = round.answer,
+                                            color = colors.text,
+                                            style = CloseByType.bodyBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
-                                    } else {
-                                        Text(cat.emoji, fontSize = 16.sp)
+                                        Text(
+                                            text = "${cat.label} • ${round.guesses.size}/3 tries",
+                                            color = colors.subtext,
+                                            style = CloseByType.caption,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = if (won) colors.sage else Color(0xFFA44B37)
+                                    ) {
+                                        Text(
+                                            text = if (won) "🎉 Won" else "😅 Miss",
+                                            color = if (won) {
+                                                if (colors.isNight) Color(0xFFFFFBF5) else Color(0xFF23362C)
+                                            } else {
+                                                Color(0xFFFFFBF5)
+                                            },
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                        )
                                     }
                                 }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = round.answer,
-                                        color = colors.text,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = "${cat.label} • ${round.guesses.size}/3 tries",
-                                        color = colors.subtext,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                                Surface(
-                                    shape = RoundedCornerShape(999.dp),
-                                    color = if (won) colors.sage else colors.coralDeep
-                                ) {
-                                    Text(
-                                        text = if (won) "🎉 Passed" else "😅 Missed",
-                                        color = if (won) {
-                                            if (colors.isNight) Color(0xFFFFFBF5) else Color(0xFF23362C)
-                                        } else {
-                                            Color(0xFFFFFBF5)
-                                        },
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                                    )
+                                if (expanded) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        ClayPrimaryButton(
+                                            text = "Cancel",
+                                            onClick = { confirmDeleteRoundId = null },
+                                            containerColor = colors.surface,
+                                            borderColor = colors.border,
+                                            contentColor = colors.text,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        ClayPrimaryButton(
+                                            text = "Delete",
+                                            onClick = {
+                                                onDeleteRound(round.id)
+                                                confirmDeleteRoundId = null
+                                            },
+                                            containerColor = Color(0xFFA44B37),
+                                            borderColor = Color(0xFF7D3424),
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -691,10 +653,11 @@ fun DrawGuessDialog(
                             isSending = true
                             scope.launch {
                                 val bytes = withContext(Dispatchers.Default) {
-                                    renderDgSketchToJpeg(strokeCopy, cw, ch)
+                                    renderClaySketchToJpeg(strokeCopy, cw, ch)
                                 }
                                 onCreateRound(bytes, ansCopy, catCopy, hintsCopy)
                                 isSending = false
+                                showOptionalHints = false
                             }
                         },
                         modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
@@ -713,44 +676,4 @@ fun DrawGuessDialog(
             }
         }
     }
-}
-
-private fun renderDgSketchToJpeg(strokes: List<DgStroke>, canvasW: Int, canvasH: Int): ByteArray {
-    val outSize = 600
-    val bitmap = Bitmap.createBitmap(outSize, outSize, Bitmap.Config.ARGB_8888)
-    val canvas = AndroidCanvas(bitmap)
-    canvas.drawColor(AndroidColor.parseColor("#FFFBF5"))
-    val sx = outSize.toFloat() / canvasW.coerceAtLeast(1)
-    val sy = outSize.toFloat() / canvasH.coerceAtLeast(1)
-
-    strokes.forEach { stroke ->
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = stroke.color.toArgb()
-            style = if (stroke.points.size == 1) Paint.Style.FILL else Paint.Style.STROKE
-            strokeWidth = stroke.widthPx * ((sx + sy) / 2f)
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
-        }
-        if (stroke.points.size == 1) {
-            val pt = stroke.points.first()
-            canvas.drawCircle(pt.x * sx, pt.y * sy, paint.strokeWidth / 2f, paint)
-        } else if (stroke.points.size > 1) {
-            val path = AndroidPath().apply {
-                moveTo(stroke.points[0].x * sx, stroke.points[0].y * sy)
-                for (i in 1 until stroke.points.size) lineTo(stroke.points[i].x * sx, stroke.points[i].y * sy)
-            }
-            canvas.drawPath(path, paint)
-        }
-    }
-    val baos = ByteArrayOutputStream()
-    var quality = 85
-    var bytes: ByteArray
-    do {
-        baos.reset()
-        bitmap.compress(Bitmap.CompressFormat.JPEG, quality, baos)
-        bytes = baos.toByteArray()
-        quality -= 10
-    } while (bytes.size > 180_000 && quality >= 30)
-    bitmap.recycle()
-    return bytes
 }
