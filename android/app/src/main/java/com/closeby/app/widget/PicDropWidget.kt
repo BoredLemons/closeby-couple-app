@@ -8,13 +8,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
 import androidx.glance.ImageProvider
+import androidx.glance.action.ActionParameters
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.action.ActionCallback
+import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
@@ -25,6 +29,7 @@ import androidx.glance.layout.Column
 import androidx.glance.layout.ContentScale
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.padding
+import androidx.glance.layout.size
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
@@ -38,10 +43,21 @@ import com.closeby.app.data.model.AppTab
 import com.closeby.app.data.model.LightingMode
 import com.closeby.app.data.model.PicDropCardColor
 import com.closeby.app.data.model.PicDropType
+import com.closeby.app.data.repo.CloseByRepository
 import java.io.File
 
 class PicDropWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = PicDropWidget()
+}
+
+class RefreshPicDropAction : ActionCallback {
+    override suspend fun onAction(
+        context: Context,
+        glanceId: GlanceId,
+        parameters: ActionParameters
+    ) {
+        CloseByRepository(context).refreshPicDropWidgetNow()
+    }
 }
 
 class PicDropWidget : GlanceAppWidget() {
@@ -75,6 +91,7 @@ class PicDropWidget : GlanceAppWidget() {
         }
         val isNight = s.lightingMode == LightingMode.NIGHT
         val frameBg = if (isNight) R.drawable.widget_clay_card_bg_night else R.drawable.widget_clay_card_bg
+        val pillBg = if (isNight) R.drawable.widget_chrome_pill_bg_night else R.drawable.widget_chrome_pill_bg
         val textPrimary = ColorProvider(if (isNight) Color(0xFFFFF4E6) else Color(0xFF46372E))
         val textMuted = ColorProvider(if (isNight) Color(0xFFCBB9A6) else Color(0xFF857266))
 
@@ -148,7 +165,7 @@ class PicDropWidget : GlanceAppWidget() {
                             .fillMaxSize()
                             .background(ColorProvider(Color(card.bgHex)))
                             .cornerRadius(18.dp)
-                            .padding(5.dp),
+                            .padding(start = 6.dp, end = 6.dp, top = 26.dp, bottom = 6.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -186,6 +203,27 @@ class PicDropWidget : GlanceAppWidget() {
                             )
                         )
                     }
+                }
+            }
+
+            // Compact GPS-free manual refresh button (top-end)
+            Box(
+                modifier = GlanceModifier.fillMaxSize().padding(4.dp),
+                contentAlignment = Alignment.TopEnd
+            ) {
+                Box(
+                    modifier = GlanceModifier
+                        .size(30.dp)
+                        .background(ImageProvider(pillBg))
+                        .clickable(actionRunCallback<RefreshPicDropAction>()),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        provider = ImageProvider(R.drawable.ic_widget_refresh),
+                        contentDescription = "Refresh Pic Drop",
+                        colorFilter = ColorFilter.tint(textPrimary),
+                        modifier = GlanceModifier.size(14.dp)
+                    )
                 }
             }
         }

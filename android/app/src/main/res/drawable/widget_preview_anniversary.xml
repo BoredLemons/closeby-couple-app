@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+    <!-- Clay lip -->
+    <path
+        android:fillColor="#CDB9A3"
+        android:pathData="M24,6 H96 A20,20 0 0,1 116,26 V96 A20,20 0 0,1 96,116 H24 A20,20 0 0,1 4,96 V26 A20,20 0 0,1 24,6 Z" />
+    <!-- Cream clay face -->
+    <path
+        android:fillColor="#FFFBF5"
+        android:strokeWidth="2"
+        android:strokeColor="#DFD0BE"
+        android:pathData="M24,4 H96 A20,20 0 0,1 116,24 V90 A20,20 0 0,1 96,110 H24 A20,20 0 0,1 4,90 V24 A20,20 0 0,1 24,4 Z" />
+    <!-- Butter-gold ring / milestone emblem -->
+    <path
+        android:fillColor="#F2D28B"
+        android:pathData="M60,18 L66,26 L60,31 L54,26 Z" />
+    <path
+        android:strokeColor="#D4B26A"
+        android:strokeWidth="4.5"
+        android:pathData="M60,31 A12,12 0 1,1 59.99,31 Z" />
+    <!-- Coral countdown pill -->
+    <path
+        android:fillColor="#F9D8CE"
+        android:strokeWidth="1.2"
+        android:strokeColor="#D97A64"
+        android:pathData="M42,64 H78 A10,10 0 0,1 88,74 A10,10 0 0,1 78,84 H42 A10,10 0 0,1 32,74 A10,10 0 0,1 42,64 Z" />
+    <path
+        android:fillColor="#D97A64"
+        android:pathData="M46,71 H74 A3,3 0 0,1 77,74 A3,3 0 0,1 74,77 H46 A3,3 0 0,1 43,74 A3,3 0 0,1 46,71 Z" />
+    <!-- Label bar -->
+    <path
+        android:fillColor="#857266"
+        android:pathData="M38,91 H82 A3,3 0 0,1 85,94 A3,3 0 0,1 82,97 H38 A3,3 0 0,1 35,94 A3,3 0 0,1 38,91 Z" />
+</vector>

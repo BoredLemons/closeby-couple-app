@@ -11,6 +11,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.closeby.app.BuildConfig
+import com.closeby.app.data.chat.ChatRepository
 import com.closeby.app.data.local.CloseByPreferences
 import com.closeby.app.data.repo.CloseByRepository
 import com.closeby.app.notifications.CloseByNotifications
@@ -44,6 +45,17 @@ class SyncWorker(
                 state,
                 isAppInForeground = false
             )
+
+            // Preview-free private E2EE chat background pull & ACK
+            if (!isDemo && settings.coupleId.isNotBlank() && state.me.uid.isNotBlank()) {
+                runCatching {
+                    ChatRepository(applicationContext).syncIncomingInBackground(
+                        coupleId = settings.coupleId,
+                        myUid = state.me.uid,
+                        partnerName = state.partner.name
+                    )
+                }
+            }
 
             // Low-battery alert (<= 20%, debounced 2 hours)
             val partnerBat = state.partner.batteryLevel

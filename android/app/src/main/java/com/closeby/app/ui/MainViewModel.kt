@@ -9,6 +9,11 @@ import androidx.lifecycle.viewModelScope
 import com.closeby.app.BuildConfig
 import com.closeby.app.data.auth.GoogleAuthHelper
 import com.closeby.app.data.auth.GoogleSignInResult
+import com.closeby.app.data.chat.ChatMessage
+import com.closeby.app.data.chat.ChatReplyTarget
+import com.closeby.app.data.chat.ChatRepository
+import com.closeby.app.data.chat.ChatUiState
+import com.closeby.app.data.chat.DrivePhotoRelay
 import com.closeby.app.data.local.CloseByPreferences
 import com.closeby.app.data.model.AlbumReactionType
 import com.closeby.app.data.model.AppTab
@@ -23,6 +28,7 @@ import com.closeby.app.data.model.MoodType
 import com.closeby.app.MainActivity
 import com.closeby.app.data.model.PartnerRole
 import com.closeby.app.data.model.PhotoSlot
+import com.closeby.app.data.model.PicDrop
 import com.closeby.app.data.model.PicDropCardColor
 import com.closeby.app.data.model.ReactionType
 import com.closeby.app.data.repo.CloseByRepository
@@ -58,8 +64,11 @@ data class PokeActionState(
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val repo = CloseByRepository(application)
     private val prefs = CloseByPreferences(application)
+    private val chatRepo = ChatRepository(application)
     private var lastHandledEventId: String = ""
     private var lastWidgetSyncSignature: String = ""
+    private var pendingPhotoCaption: String = ""
+    private var pendingPhotoReply: ChatReplyTarget? = null
 
     val roomState: StateFlow<CoupleRoomState> = repo.roomStateFlow
         .stateIn(
@@ -67,6 +76,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = CoupleRoomState(hasFirebaseConfig = repo.hasFirebaseConfig)
         )
+
+    val chatState: StateFlow<ChatUiState> = chatRepo.state
+
+    private val _isChatDrawerOpen = MutableStateFlow(false)
+    val isChatDrawerOpen: StateFlow<Boolean> = _isChatDrawerOpen.asStateFlow()
 
     private val _selectedTab = MutableStateFlow(AppTab.ROOM)
     val selectedTab: StateFlow<AppTab> = _selectedTab.asStateFlow()
@@ -144,6 +158,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (!state.isLoaded) return
         viewModelScope.launch {
             if (state.isPaired || state.isDemoMode) {
+                chatRepo.bindSession(state)
                 PartnerActionNotifier.processStateChanges(
                     getApplication(),
                     prefs,
@@ -159,7 +174,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 // Live widget sync when any widget-visible state changes while app is open
                 val nextMsId = DateUtils.nextUpcomingMilestone(state.milestones)?.id ?: ""
                 val sig = listOf(
-                    latestDrop?.id ?: "",
+                    state.currentPicDrop?.id ?: "",
                     state.lightingMode.name,
                     state.partner.isFree,
                     state.partner.batteryLevel,
@@ -236,7 +251,102 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _selectedTab.value = AppTab.US
                 openDrawGuess()
             }
+            MainActivity.MODAL_CHAT -> {
+                openChatDrawer()
+            }
         }
+    }
+
+    fun openChatDrawer() {
+        _isChatDrawerOpen.value = true
+        chatRepo.setDrawerOpen(true)
+    }
+
+    fun closeChatDrawer() {
+        _isChatDrawerOpen.value = false
+        chatRepo.setDrawerOpen(false)
+    }
+
+    fun sendChatText(text: String, replyTarget: ChatReplyTarget?) {
+        viewModelScope.launch {
+            chatRepo.sendTextMessage(text, replyTarget)
+        }
+    }
+
+    fun setChatPendingPhoto(uri: Uri?) {
+        chatRepo.setPendingPhotoUri(uri)
+    }
+
+    fun sendChatPhoto(uri: Uri, caption: String, replyTarget: ChatReplyTarget?) {
+        pendingPhotoCaption = caption
+        pendingPhotoReply = replyTarget
+        viewModelScope.launch {
+            chatRepo.sendPhotoMessage(uri, caption, replyTarget)
+        }
+    }
+
+    fun onChatDriveAuthResult(data: android.content.Intent?) {
+        val pendingUri = chatState.value.pendingPhotoUri
+        val retryMsgId = chatRepo.consumePendingRetryMessageId()
+        chatRepo.clearDriveConsentIntent()
+        val token = DrivePhotoRelay.extractTokenFromIntent(getApplication(), data)
+        if (token.isNullOrBlank()) {
+            showToast("Google Drive permission is needed to send original photos.")
+            return
+        }
+        if (retryMsgId != null) {
+            viewModelScope.launch {
+                chatRepo.retryFailedMessage(retryMsgId, providedDriveToken = token)
+            }
+        } else if (pendingUri != null) {
+            viewModelScope.launch {
+                chatRepo.sendPhotoMessage(
+                    uri = pendingUri,
+                    caption = pendingPhotoCaption,
+                    replyTarget = pendingPhotoReply,
+                    providedDriveToken = token
+                )
+            }
+        }
+    }
+
+    fun retryChatMessage(messageId: String) {
+        viewModelScope.launch {
+            chatRepo.retryFailedMessage(messageId)
+        }
+    }
+
+    fun clearChatDriveConsentIntent() {
+        chatRepo.clearDriveConsentIntent()
+    }
+
+    fun clearChatError() {
+        chatRepo.clearError()
+    }
+
+    fun toggleChatReaction(messageId: String, emoji: String) {
+        viewModelScope.launch {
+            chatRepo.toggleReaction(messageId, emoji)
+        }
+    }
+
+    fun deleteChatMessageForMe(messageId: String) {
+        viewModelScope.launch {
+            chatRepo.deleteMessageForMe(messageId)
+            showToast("Deleted on this device")
+        }
+    }
+
+    fun saveChatPhotoToGallery(message: ChatMessage) {
+        viewModelScope.launch {
+            val ok = chatRepo.savePhotoToGallery(message)
+            showToast(if (ok) "Saved original to Gallery" else "Could not save photo")
+        }
+    }
+
+    override fun onCleared() {
+        chatRepo.stopListeners()
+        super.onCleared()
     }
 
     fun openDrawGuess() {
@@ -549,6 +659,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteMilestone(id: String) {
         viewModelScope.launch {
             repo.deleteMilestone(id)
+        }
+    }
+
+    fun setCurrentPicDrop(drop: PicDrop) {
+        viewModelScope.launch {
+            repo.setCurrentPicDrop(drop)
+                .onSuccess { showToast("Updated Pic Drop widget!") }
+                .onFailure { showToast(it.message ?: "Could not update Pic Drop widget") }
         }
     }
 

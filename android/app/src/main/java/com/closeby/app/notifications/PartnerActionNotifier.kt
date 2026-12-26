@@ -7,6 +7,8 @@ import com.closeby.app.data.model.DrawGuessStatus
 import com.closeby.app.data.model.LightingMode
 import com.closeby.app.data.model.ReactionType
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Shared state-diff notifier used by both foreground `MainViewModel` and
@@ -14,6 +16,8 @@ import kotlinx.coroutines.flow.first
  * notification exactly once (zero startup spam, zero duplicates).
  */
 object PartnerActionNotifier {
+    private val mutex = Mutex()
+
     @Volatile
     private var lastLocalLightingChangeMillis: Long = 0L
 
@@ -26,7 +30,8 @@ object PartnerActionNotifier {
         prefs: CloseByPreferences,
         state: CoupleRoomState,
         isAppInForeground: Boolean
-    ) {
+    ) = mutex.withLock {
+        if (!state.isLoaded) return@withLock
         val settings = prefs.settingsFlow.first()
         val milestoneIdsNow = state.milestones.map { it.id }.filter { it.isNotBlank() }.toSet()
         val latestMood = state.moods.maxByOrNull { it.updatedAtMillis }
@@ -89,20 +94,25 @@ object PartnerActionNotifier {
             }
         }
 
-        // 5. Partner Free / Working status changed
-        val currentPartnerFreeInt = if (state.partner.isFree) 1 else 0
-        if (settings.lastSeenPartnerFree != -1 && settings.lastSeenPartnerFree != currentPartnerFreeInt) {
-            CloseByNotifications.showPartnerStatusAlert(context, state.partner.name, state.partner.isFree)
-        }
-        if (settings.lastSeenPartnerFree != currentPartnerFreeInt) {
-            prefs.markPartnerFreeSeen(currentPartnerFreeInt)
+        // 5. Partner Free / Working status changed (guard against unloaded partner & foreground spam)
+        val hasRealPartner = state.isDemoMode || state.partner.uid.isNotBlank()
+        if (hasRealPartner) {
+            val currentPartnerFreeInt = if (state.partner.isFree) 1 else 0
+            if (settings.lastSeenPartnerFree != -1 && settings.lastSeenPartnerFree != currentPartnerFreeInt) {
+                if (!isAppInForeground) {
+                    CloseByNotifications.showPartnerStatusAlert(context, state.partner.name, state.partner.isFree)
+                }
+            }
+            if (settings.lastSeenPartnerFree != currentPartnerFreeInt) {
+                prefs.markPartnerFreeSeen(currentPartnerFreeInt)
+            }
         }
 
-        // 6. Shared room Day/Night lighting changed by partner
+        // 6. Shared room Day/Night lighting changed by partner (background only)
         val currentLight = state.lightingMode.name
         val changedLocallyRecently = System.currentTimeMillis() - lastLocalLightingChangeMillis < 5_000L
         if (settings.lastSeenLighting.isNotBlank() && settings.lastSeenLighting != currentLight) {
-            if (!changedLocallyRecently) {
+            if (!changedLocallyRecently && !isAppInForeground) {
                 CloseByNotifications.showLightingChangedAlert(context, state.lightingMode == LightingMode.NIGHT)
             }
         }

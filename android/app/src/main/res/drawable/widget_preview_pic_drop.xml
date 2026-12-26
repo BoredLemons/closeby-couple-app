@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+    <!-- Clay lip -->
+    <path
+        android:fillColor="#CDB9A3"
+        android:pathData="M24,6 H96 A20,20 0 0,1 116,26 V96 A20,20 0 0,1 96,116 H24 A20,20 0 0,1 4,96 V26 A20,20 0 0,1 24,6 Z" />
+    <!-- Cream clay frame -->
+    <path
+        android:fillColor="#FFFBF5"
+        android:strokeWidth="2"
+        android:strokeColor="#DFD0BE"
+        android:pathData="M24,4 H96 A20,20 0 0,1 116,24 V90 A20,20 0 0,1 96,110 H24 A20,20 0 0,1 4,90 V24 A20,20 0 0,1 24,4 Z" />
+    <!-- Inner rounded sunset art -->
+    <group>
+        <clip-path android:pathData="M28,12 H92 A14,14 0 0,1 106,26 V88 A14,14 0 0,1 92,102 H28 A14,14 0 0,1 14,88 V26 A14,14 0 0,1 28,12 Z" />
+        <path
+            android:fillColor="#F9DFC8"
+            android:pathData="M14,12 H106 V102 H14 Z" />
+        <path
+            android:fillColor="#F2D28B"
+            android:pathData="M42,32 A11,11 0 1,1 41.99,32 Z" />
+        <path
+            android:fillColor="#D99A84"
+            android:pathData="M14,62 Q40,48 68,66 T106,58 V102 H14 Z" />
+        <path
+            android:fillColor="#9CB3A6"
+            android:pathData="M14,76 Q48,64 82,80 T106,74 V102 H14 Z" />
+        <path
+            android:fillColor="#D97A64"
+            android:pathData="M60,64 C60,64 47,55 47,47 C47,42 51,38 55.5,38 C58,38 59.5,39.5 60,41 C60.5,39.5 62,38 64.5,38 C69,38 73,42 73,47 C73,55 60,64 60,64 Z" />
+    </group>
+    <!-- Caption pill -->
+    <path
+        android:fillColor="#2B221C"
+        android:pathData="M36,84 H84 A6,6 0 0,1 90,90 A6,6 0 0,1 84,96 H36 A6,6 0 0,1 30,90 A6,6 0 0,1 36,84 Z" />
+    <path
+        android:fillColor="#FFFBF5"
+        android:pathData="M42,88 H78 A2,2 0 0,1 80,90 A2,2 0 0,1 78,92 H42 A2,2 0 0,1 40,90 A2,2 0 0,1 42,88 Z" />
+    <!-- Top-right bordered chrome refresh pill with arrowhead -->
+    <path
+        android:fillColor="#F3E9DE"
+        android:strokeWidth="1.2"
+        android:strokeColor="#D5C1AB"
+        android:pathData="M91,17 A11,11 0 1,1 90.99,17 Z" />
+    <path
+        android:strokeColor="#46372E"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round"
+        android:pathData="M95.5,26.5 A4.5,4.5 0 1,0 95.6,29.5" />
+    <path
+        android:fillColor="#46372E"
+        android:pathData="M96.4,24.4 L96.4,27.8 L93.2,27.1 Z" />
+</vector>

@@ -1,12 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:description="@string/widget_days_together_desc"
     android:initialLayout="@layout/glance_default_loading_layout"
     android:minWidth="56dp"
     android:minHeight="56dp"
-    android:previewImage="@drawable/ic_launcher_clay"
+    android:previewImage="@drawable/widget_preview_days_together"
+    android:previewLayout="@layout/widget_preview_days_together"
     android:resizeMode="horizontal|vertical"
     android:targetCellWidth="1"
     android:targetCellHeight="1"
     android:updatePeriodMillis="21600000"
-    android:widgetCategory="home_screen" />
+    android:widgetCategory="home_screen"
+    tools:targetApi="31" />

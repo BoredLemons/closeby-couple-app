@@ -3,7 +3,7 @@
 > A private, cozy 2-user Android couple app styled as a **Warm & Cozy matte felt-and-clay 3D miniature diorama**, built on a **`$0/month` Firebase Spark** free-tier backend.
 
 - **Platform:** Android only (`boredlemon.couple_app`, `minSdk 26`, `targetSdk 35`)
-- **Latest Prod Release:** `v2.1.0` (`versionCode 7`) — includes Pic Drop, 4-widget lineup, Albums Collections with compact ❤️/😂 reactions & delete, Draw & Guess with multi-color studio & optional hints, UI/UX polish, and battery optimizations.
+- **Latest Prod Release:** `v2.2.0` (`versionCode 8`) — includes Private E2EE Chat with Drive uncompressed photo relay, notification spam fixes, instant Pic Drop widget with Refresh & Set as Current, and custom matte clay widget previews.
 - **Budget:** `$0/month` (Firebase Spark Base64 media under 1 MiB/doc, GitHub Releases for APKs, Firebase Hosting for `version.json`, OpenFreeMap/OSM for maps)
 
 ---
@@ -11,7 +11,7 @@
 ## Design Philosophy
 
 - **Warm & Cozy Felt-and-Clay Aesthetic:** Tactile matte 3D diorama rooms with synced **Day / Warm Lamp Night Mode**. Zero gloss, no Catppuccin, no neon accents.
-- **Intimate & Uncluttered:** No store, no virtual currency, no task clutter. Top Room bar is strictly `Lighting | Days | Settings` (private E2E encrypted messaging is planned as an unobtrusive floating side drawer).
+- **Intimate & Uncluttered:** No store, no virtual currency, no task clutter. Top Room bar is strictly `Lighting | Days | Settings` (private E2EE chat lives in an unobtrusive tap-only right-edge side drawer).
 - **Battery-First:** Network-constrained `WorkManager` sync, lifecycle-aware Firestore listeners, lazy MapLibre initialization, throttled telemetry writes, and off-Main-thread downsampled bitmap caching.
 
 ---
@@ -41,27 +41,31 @@
 - **In-App OTA Updater:** Reads `version.json` on Firebase Hosting and installs APKs from GitHub Releases via `FileProvider`.
 - **Demo Mode & POV Switcher (`ENABLE_DEMO_MODE` debug builds only):** Test notifications, widgets, and swap live between `Boy ⇄ Girl` perspectives locally without syncing.
 
-### Home Screen Widgets (4 Jetpack Glance Widgets — All Day/Night Synced)
+### Private E2EE Chat (Tap-Only Side Drawer across all 3 tabs)
+- **End-to-End Encrypted:** Per-device Keystore-wrapped ECDH (`secp256r1`) + HKDF-SHA256 + AES-256-GCM with optional 24-digit safety-code verification.
+- **Uncompressed Device-Only Photos:** Ephemeral Google Drive `drive.file` encrypted relay (up to 25 MB original quality) with live in-bubble progress (`Encrypting...` / `Uploading XX%`), 1-tap retry on failure, and **Save to Gallery** in lightbox; `.enc` blobs are permanently deleted from Drive on delivery ACK.
+- **Core Features:** Replies, tight `4dp` emoji reactions (`❤️ 😂 👍 😢`), inline `Sending...`/`Sent`/`Delivered`/`Seen` (w/ partner avatar)/`Not sent • Retry` on the timestamp line, copy, **Delete for me** only, and local SQLite history excluded from Cloud Backup.
+
+### Home Screen Widgets (4 Jetpack Glance Widgets — All Day/Night Synced & Custom Previews)
 | Widget | Default Size | Behavior |
 | --- | --- | --- |
-| **Distance, Status & Battery** | `4×2` (resizable) | Framed **OpenFreeMap Liberty** snapshot (OSM fallback) under a soft Day/Night clay scrim, avatars, distance pill, partner Free/Busy badge, battery bar, and tap-to-refresh. Opens `Location`. |
-| **Pic Drop** | `1×1` (resizable to `2×2+`) | Clay-framed polaroid/sketch board. **Sketches** auto-resize with `ContentScale.Fit`; **Photos** use `Crop`; **Notes** use sticky card color. Live-updates while app is open. Opens `Room` → Pic Drop modal. |
-| **Anniversary Countdown** | `1×1` (resizable) | Compact milestone icon, coral days-left count (`"ago"` for past dates), and 1-line title. Opens `Us`. |
+| **Distance & Battery** | `4×2` (resizable) | Framed **OpenFreeMap Liberty** snapshot (OSM fallback) under a soft Day/Night clay scrim, avatars, distance pill, partner Free/Busy badge, battery bar, and tap-to-refresh. Opens `Location`. |
+| **Pic Drop** | `1×1` (resizable to `2×2+`) | Clay-framed polaroid/sketch board with GPS-free **Refresh** button and **Set as Current Widget** pinning (`currentPicDropId`). **Sketches** use `ContentScale.Fit`; **Photos** use `Crop`; **Notes** use sticky card color. Updates instantly on upload. Opens `Room` → Pic Drop modal. |
+| **Anniversary** | `1×1` (resizable) | Compact milestone icon, coral days-left count (`"ago"` for past dates), and 1-line title. Opens `Us`. |
 | **Days Together** | `1×1` (resizable) | Compact coral heart and bold live days-together count. Opens `Us`. |
 
 ### Notifications
-- 6 channels, 14 unique IDs (`1001..1014`): Low Battery, Poke, Heart, Milestone Reminder, Milestone Added, Fridge Note, Latte Photo, Café Comment, Partner Status, Lighting Change, Mood Log, Room Photo, Pic Drop, and Draw & Guess — deduplicated across foreground & background via `PartnerActionNotifier`.
+- 7 channels, 15 unique IDs (`1001..1015`): Low Battery, Poke, Heart, Milestone Reminder, Milestone Added, Fridge Note, Latte Photo, Café Comment, Partner Status, Lighting Change, Mood Log, Room Photo, Pic Drop, Draw & Guess, and preview-free **Private Chat** (`"New message from <partner>"`) — mutex-deduplicated across foreground & background via `PartnerActionNotifier`.
 
 ---
 
 ## Plan & Remaining Backlog
 
-All core phases (`Phase 1`, `Phase 2`, `Phase 3 OTA`, `Pic Drop`, `4-Widget Lineup`, `Albums`, `Draw & Guess`, `Demo POV Switcher`, `UI/UX Design System`, and `Battery Optimization Pass`) are **live in `v2.1.0`**. See [PLAN.md](PLAN.md) for the full breakdown.
+All core phases (`Phase 1`, `Phase 2`, `Phase 3 OTA`, `Pic Drop`, `4-Widget Lineup`, `Albums`, `Draw & Guess`, `Private E2EE Chat v1`, `Demo POV Switcher`, `UI/UX Design System`, and `Battery Optimization Pass`) are **live in `v2.2.0`**. See [PLAN.md](PLAN.md) for the full breakdown.
 
 **Remaining Backlog** (each goes through `/grill-me` before building):
-1. **Private End-to-End Encrypted Messaging** — Floating mid-screen side bar/handle opening a private chat drawer with reply-to-message and device-only encrypted picture delivery.
-2. **Couple Quiz** — Answer and compare playful couple questions together.
-3. **Vintage Mini-Fridge Redesign** — Replace the current left cabinet with a chunky pastel vintage rounded mini-fridge in the 3D felt-and-clay miniature style.
+1. **Couple Quiz** — Answer and compare playful couple questions together.
+2. **Vintage Mini-Fridge Redesign** — Replace the current left cabinet with a chunky pastel vintage rounded mini-fridge in the 3D felt-and-clay miniature style.
 
 ---
 

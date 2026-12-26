@@ -47,6 +47,7 @@ import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -107,14 +108,16 @@ fun PicDropDialog(
     onPostPhoto: (ByteArray, String) -> Unit,
     onPostSketch: (ByteArray, String) -> Unit,
     onPostNote: (String, PicDropCardColor) -> Unit,
-    onDeleteDrop: (String) -> Unit
+    onDeleteDrop: (String) -> Unit,
+    onSetCurrentDrop: (PicDrop) -> Unit
 ) {
     val colors = CloseByTheme.colors
     val scope = rememberCoroutineScope()
     var composeMode by remember { mutableStateOf(false) }
     var composeTab by remember { mutableStateOf(PicDropType.PHOTO) }
-    var selectedDropId by remember(state.picDrops.firstOrNull()?.id) {
-        mutableStateOf(state.picDrops.firstOrNull()?.id)
+    val currentDropId = state.currentPicDrop?.id
+    var selectedDropId by remember(currentDropId) {
+        mutableStateOf(currentDropId)
     }
     var confirmDeleteId by remember { mutableStateOf<String?>(null) }
 
@@ -378,6 +381,51 @@ fun PicDropDialog(
                         // 1:1 Main Preview Card
                         PicDropPreviewCard(drop = selectedDrop)
 
+                        // Current Widget Pin Badge or "Set as Current Widget" action (fixed 48dp slot prevents jump)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (selectedDrop.id == currentDropId) {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(if (colors.isNight) Color(0xFF31423A) else Color(0xFFE3ECE6))
+                                        .border(
+                                            BorderStroke(1.2.dp, colors.sage),
+                                            RoundedCornerShape(999.dp)
+                                        )
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.PushPin,
+                                        contentDescription = null,
+                                        tint = if (colors.isNight) Color(0xFFDCECE2) else Color(0xFF23362C),
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = "Current on widget",
+                                        color = if (colors.isNight) Color(0xFFDCECE2) else Color(0xFF23362C),
+                                        style = CloseByType.captionBold
+                                    )
+                                }
+                            } else {
+                                ClayPrimaryButton(
+                                    text = "Set as current widget",
+                                    leadingIcon = Icons.Rounded.PushPin,
+                                    containerColor = colors.chrome,
+                                    borderColor = colors.chromeBorder,
+                                    contentColor = colors.text,
+                                    onClick = { onSetCurrentDrop(selectedDrop) },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+
                         // Rolling History Strip (up to 20)
                         if (state.picDrops.size > 1) {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -395,6 +443,7 @@ fun PicDropDialog(
                                         PicDropThumbnail(
                                             drop = drop,
                                             isSelected = isActive,
+                                            isCurrent = drop.id == currentDropId,
                                             onClick = { selectedDropId = drop.id }
                                         )
                                     }
@@ -755,6 +804,7 @@ private fun PicDropPreviewCard(drop: PicDrop) {
 private fun PicDropThumbnail(
     drop: PicDrop,
     isSelected: Boolean,
+    isCurrent: Boolean,
     onClick: () -> Unit
 ) {
     val colors = CloseByTheme.colors
@@ -805,6 +855,17 @@ private fun PicDropThumbnail(
             } else {
                 Text(if (drop.type == PicDropType.SKETCH) "✏️" else "📷", fontSize = 18.sp)
             }
+        }
+        if (isCurrent) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp)
+                    .size(11.dp)
+                    .clip(CircleShape)
+                    .background(colors.coral)
+                    .border(BorderStroke(1.5.dp, colors.surface), CircleShape)
+            )
         }
     }
 }

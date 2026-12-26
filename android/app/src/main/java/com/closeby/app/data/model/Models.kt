@@ -234,6 +234,7 @@ data class CoupleRoomState(
     val moods: List<MoodEntry> = emptyList(),
     val roomPhotos: Map<String, RoomPhoto> = emptyMap(),
     val picDrops: List<PicDrop> = emptyList(),
+    val currentPicDropId: String = "",
     val drawGuessRounds: List<DrawGuessRound> = emptyList(),
     val albumReactions: List<AlbumReaction> = emptyList(),
     val milestones: List<Milestone> = emptyList(),
@@ -242,4 +243,8 @@ data class CoupleRoomState(
     val hasBothLocations: Boolean = false,
     val isRefreshing: Boolean = false,
     val errorMessage: String? = null
-)
+) {
+    val currentPicDrop: PicDrop?
+        get() = picDrops.firstOrNull { it.id == currentPicDropId }
+            ?: picDrops.maxByOrNull { it.createdAtMillis }
+}
