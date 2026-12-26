@@ -1,19 +1,21 @@
 package com.closeby.app.worker
 
 import android.content.Context
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.closeby.app.BuildConfig
 import com.closeby.app.data.local.CloseByPreferences
 import com.closeby.app.data.repo.CloseByRepository
 import com.closeby.app.notifications.CloseByNotifications
 import com.closeby.app.notifications.PartnerActionNotifier
 import com.closeby.app.util.DateUtils
-import com.closeby.app.widget.WidgetUpdater
 import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
 
@@ -25,9 +27,15 @@ class SyncWorker(
     override suspend fun doWork(): Result {
         return runCatching {
             val prefs = CloseByPreferences(applicationContext)
-            val repo = CloseByRepository(applicationContext)
-            val state = repo.refreshMyTelemetry()
             val settings = prefs.settingsFlow.first()
+            val isDemo = BuildConfig.ENABLE_DEMO_MODE && settings.demoModeForced
+            if (!isDemo && settings.coupleId.isBlank()) {
+                return@runCatching Result.success()
+            }
+
+            val repo = CloseByRepository(applicationContext)
+            // refreshMyTelemetry(force = false) uses lightweight one-shot reads and calls syncWidgetSnapshot() once
+            val state = repo.refreshMyTelemetry(force = false)
             val now = System.currentTimeMillis()
 
             PartnerActionNotifier.processStateChanges(
@@ -71,7 +79,6 @@ class SyncWorker(
                 }
             }
 
-            WidgetUpdater.updateAllWidgets(applicationContext)
             Result.success()
         }.getOrElse {
             Result.retry()
@@ -84,11 +91,15 @@ class SyncWorker(
         private const val TWO_HOURS_MILLIS = 2L * 60L * 60L * 1000L
 
         fun schedulePeriodicSync(context: Context) {
+            val constraints = Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .build()
             val request = PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES)
+                .setConstraints(constraints)
                 .build()
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 PERIODIC_WORK_NAME,
-                ExistingPeriodicWorkPolicy.KEEP,
+                ExistingPeriodicWorkPolicy.UPDATE,
                 request
             )
         }

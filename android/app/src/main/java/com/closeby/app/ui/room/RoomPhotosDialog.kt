@@ -10,6 +10,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,14 +19,12 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -52,8 +51,10 @@ import com.closeby.app.data.model.CoupleRoomState
 import com.closeby.app.data.model.PhotoSlot
 import com.closeby.app.data.model.RoomPhoto
 import com.closeby.app.ui.theme.ClayCard
+import com.closeby.app.ui.theme.ClayIconButton
 import com.closeby.app.ui.theme.ClayPrimaryButton
 import com.closeby.app.ui.theme.CloseByTheme
+import com.closeby.app.ui.theme.CloseByType
 import com.closeby.app.util.DateUtils
 
 /**
@@ -76,12 +77,14 @@ fun PolaroidsGalleryDialog(
     state: CoupleRoomState,
     onDismiss: () -> Unit,
     onUploadPhoto: (PhotoSlot, ByteArray, String) -> Unit,
-    onSaveCaption: (PhotoSlot, String) -> Unit
+    onSaveCaption: (PhotoSlot, String) -> Unit,
+    onClearPhoto: (PhotoSlot) -> Unit
 ) {
     val colors = CloseByTheme.colors
     val slots = remember {
         listOf(PhotoSlot.POLAROID_1, PhotoSlot.POLAROID_2, PhotoSlot.POLAROID_3)
     }
+    var activeSlot by remember { mutableStateOf(PhotoSlot.POLAROID_1) }
     var pendingSlot by remember { mutableStateOf<PhotoSlot?>(null) }
     var pendingUri by remember { mutableStateOf<Uri?>(null) }
     var pendingCaption by remember { mutableStateOf("") }
@@ -118,6 +121,7 @@ fun PolaroidsGalleryDialog(
     ) {
         ClayCard(
             stitched = true,
+            showLip = true,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 22.dp)
@@ -133,44 +137,98 @@ fun PolaroidsGalleryDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                         Text(
                             text = "Wall Polaroids",
                             color = colors.text,
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.Black
+                            style = CloseByType.title
                         )
                         Text(
-                            text = "Replace any of your 3 shared memories",
+                            text = "Pick a slot to edit or replace",
                             color = colors.subtext,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
+                            style = CloseByType.caption
                         )
                     }
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Close", tint = colors.text)
+                    ClayIconButton(
+                        icon = Icons.Rounded.Close,
+                        contentDescription = "Close",
+                        onClick = onDismiss
+                    )
+                }
+
+                // 3-slot horizontal thumbnail flipper (cuts scroll height ~65%)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    slots.forEachIndexed { idx, slot ->
+                        val p = state.roomPhotos[slot.id]
+                        val thumb = rememberDecodedBase64Bitmap(p?.imageBase64 ?: "", targetSizePx = 120)
+                        val selected = slot == activeSlot
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (selected) colors.coral.copy(alpha = 0.14f) else colors.surfaceAlt)
+                                .border(
+                                    BorderStroke(
+                                        width = if (selected) 2.5.dp else 1.2.dp,
+                                        color = if (selected) colors.coral else colors.border
+                                    ),
+                                    RoundedCornerShape(14.dp)
+                                )
+                                .clickable { activeSlot = slot }
+                                .padding(6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(4f / 3f)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(colors.surface),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (thumb != null) {
+                                    Image(
+                                        bitmap = thumb,
+                                        contentDescription = slot.label,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    Text("📷", fontSize = 16.sp)
+                                }
+                            }
+                            Text(
+                                text = "Slot ${idx + 1}",
+                                color = if (selected) colors.coral else colors.subtext,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
                     }
                 }
 
-                slots.forEachIndexed { idx, slot ->
-                    val photo = state.roomPhotos[slot.id] ?: RoomPhoto(slotId = slot.id)
-                    val tilt = when (idx) {
-                        0 -> -1.4f
-                        1 -> 1.1f
-                        else -> -0.9f
-                    }
-                    PolaroidSlotCard(
-                        slot = slot,
-                        photo = photo,
-                        tiltDegrees = tilt,
-                        onPickPhoto = { currentCaption ->
-                            pendingSlot = slot
-                            pendingCaption = currentCaption
-                            picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                        },
-                        onSaveCaption = { cap -> onSaveCaption(slot, cap) }
-                    )
+                val activePhoto = state.roomPhotos[activeSlot.id] ?: RoomPhoto(slotId = activeSlot.id)
+                val activeTilt = when (activeSlot) {
+                    PhotoSlot.POLAROID_1 -> -1.0f
+                    PhotoSlot.POLAROID_2 -> 0.9f
+                    else -> -0.6f
                 }
+                PolaroidSlotCard(
+                    slot = activeSlot,
+                    photo = activePhoto,
+                    tiltDegrees = activeTilt,
+                    onPickPhoto = { currentCaption ->
+                        pendingSlot = activeSlot
+                        pendingCaption = currentCaption
+                        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    },
+                    onSaveCaption = { cap -> onSaveCaption(activeSlot, cap) },
+                    onClearPhoto = { onClearPhoto(activeSlot) }
+                )
             }
         }
     }
@@ -184,7 +242,8 @@ fun ShelfFrameDialog(
     state: CoupleRoomState,
     onDismiss: () -> Unit,
     onUploadPhoto: (PhotoSlot, ByteArray, String) -> Unit,
-    onSaveCaption: (PhotoSlot, String) -> Unit
+    onSaveCaption: (PhotoSlot, String) -> Unit,
+    onClearPhoto: (PhotoSlot) -> Unit
 ) {
     val colors = CloseByTheme.colors
     val slot = PhotoSlot.SHELF_FRAME
@@ -224,12 +283,11 @@ fun ShelfFrameDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                         Text(
                             text = "Shelf Picture Frame",
                             color = colors.text,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Black
+                            style = CloseByType.title
                         )
                         Text(
                             text = if (photo.updatedAtMillis > 0L) {
@@ -238,13 +296,14 @@ fun ShelfFrameDialog(
                                 "Add a favorite photo to the shelf!"
                             },
                             color = colors.subtext,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
+                            style = CloseByType.caption
                         )
                     }
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Close", tint = colors.text)
-                    }
+                    ClayIconButton(
+                        icon = Icons.Rounded.Close,
+                        contentDescription = "Close",
+                        onClick = onDismiss
+                    )
                 }
 
                 PolaroidSlotCard(
@@ -256,7 +315,8 @@ fun ShelfFrameDialog(
                     onPickPhoto = {
                         picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     },
-                    onSaveCaption = { cap -> onSaveCaption(slot, cap) }
+                    onSaveCaption = { cap -> onSaveCaption(slot, cap) },
+                    onClearPhoto = { onClearPhoto(slot) }
                 )
             }
         }
@@ -271,17 +331,19 @@ private fun PolaroidSlotCard(
     externalCaption: String? = null,
     onExternalCaptionChange: ((String) -> Unit)? = null,
     onPickPhoto: (String) -> Unit,
-    onSaveCaption: (String) -> Unit
+    onSaveCaption: (String) -> Unit,
+    onClearPhoto: () -> Unit
 ) {
     val colors = CloseByTheme.colors
     var localCaption by remember(photo.caption) { mutableStateOf(photo.caption) }
+    var confirmClear by remember(slot.id, photo.imageBase64) { mutableStateOf(false) }
     val caption = externalCaption ?: localCaption
     val setCaption: (String) -> Unit = { v ->
         val clipped = v.take(120)
         if (onExternalCaptionChange != null) onExternalCaptionChange(clipped)
         else localCaption = clipped
     }
-    val bmp = remember(photo.imageBase64) { decodeRoomPhotoBitmap(photo.imageBase64) }
+    val bmp = rememberDecodedBase64Bitmap(photo.imageBase64, targetSizePx = 480)
     val canSaveCaption = caption.trim() != photo.caption.trim() && caption.isNotBlank()
 
     Box(
@@ -290,7 +352,7 @@ private fun PolaroidSlotCard(
             .graphicsLayer { rotationZ = tiltDegrees }
             .shadow(5.dp, RoundedCornerShape(16.dp), ambientColor = Color(0x303A291D))
             .clip(RoundedCornerShape(16.dp))
-            .background(if (colors.isNight) Color(0xFF42362E) else Color(0xFFFFFDF8))
+            .background(if (colors.isNight) colors.chrome else Color(0xFFFFFDF8))
             .border(BorderStroke(1.5.dp, colors.border), RoundedCornerShape(16.dp))
             .padding(10.dp)
     ) {
@@ -309,6 +371,17 @@ private fun PolaroidSlotCard(
                         contentDescription = slot.label,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
+                    )
+                    ClayIconButton(
+                        icon = Icons.Rounded.DeleteOutline,
+                        contentDescription = "Clear ${slot.label}",
+                        tint = if (colors.isNight) colors.coral else Color(0xFFA44B37),
+                        containerColor = colors.chrome,
+                        borderColor = colors.chromeBorder,
+                        onClick = { confirmClear = !confirmClear },
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(8.dp)
                     )
                 } else {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -338,12 +411,38 @@ private fun PolaroidSlotCard(
                 modifier = Modifier.fillMaxWidth()
             )
 
+            if (confirmClear && bmp != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ClayPrimaryButton(
+                        text = "Cancel",
+                        onClick = { confirmClear = false },
+                        containerColor = colors.surfaceAlt,
+                        borderColor = colors.border,
+                        contentColor = colors.text,
+                        modifier = Modifier.weight(1f)
+                    )
+                    ClayPrimaryButton(
+                        text = "Clear photo",
+                        onClick = {
+                            confirmClear = false
+                            onClearPhoto()
+                        },
+                        containerColor = Color(0xFFA44B37),
+                        borderColor = Color(0xFF7D3424),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 ClayPrimaryButton(
-                    text = "Save Caption",
+                    text = "Save",
                     enabled = canSaveCaption,
                     onClick = { onSaveCaption(caption) },
                     containerColor = colors.surfaceAlt,

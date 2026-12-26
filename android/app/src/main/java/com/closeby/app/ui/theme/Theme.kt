@@ -11,6 +11,9 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import com.closeby.app.data.model.LightingMode
 
@@ -19,7 +22,10 @@ data class CloseByColors(
     val bg: Color,
     val surface: Color,
     val surfaceAlt: Color,
+    val chrome: Color,
+    val chromeBorder: Color,
     val border: Color,
+    val lip: Color,
     val text: Color,
     val subtext: Color,
     val coral: Color,
@@ -39,7 +45,10 @@ val DaylightColors = CloseByColors(
     bg = Color(0xFFF6EFE6),
     surface = Color(0xFFFFFBF5),
     surfaceAlt = Color(0xFFEFE5D8),
+    chrome = Color(0xFFF3E9DE),
+    chromeBorder = Color(0xFFD5C1AB),
     border = Color(0xFFDFD0BE),
+    lip = Color(0xFFCDB9A3),
     text = Color(0xFF46372E),
     subtext = Color(0xFF857266),
     coral = Color(0xFFD97A64),
@@ -59,7 +68,10 @@ val NightLampColors = CloseByColors(
     bg = Color(0xFF261F1B),
     surface = Color(0xFF352B25),
     surfaceAlt = Color(0xFF443830),
+    chrome = Color(0xFF42362E),
+    chromeBorder = Color(0xFF5A4A3F),
     border = Color(0xFF5A493E),
+    lip = Color(0xFF28201A),
     text = Color(0xFFF7EDE2),
     subtext = Color(0xFFC5B1A3),
     coral = Color(0xFFE0856F),
@@ -80,6 +92,50 @@ val LocalCloseByColors = staticCompositionLocalOf { DaylightColors }
 object CloseByTheme {
     val colors: CloseByColors
         @Composable get() = LocalCloseByColors.current
+}
+
+/**
+ * 4-tier typographic hierarchy using 2 weights (SemiBold, ExtraBold)
+ * with tabular numerals for days/distance/battery metrics.
+ */
+object CloseByType {
+    val display = TextStyle(
+        fontSize = 30.sp,
+        lineHeight = 34.sp,
+        fontWeight = FontWeight.ExtraBold,
+        fontFeatureSettings = "tnum"
+    )
+    val metric = TextStyle(
+        fontSize = 18.sp,
+        lineHeight = 20.sp,
+        fontWeight = FontWeight.ExtraBold,
+        fontFeatureSettings = "tnum"
+    )
+    val title = TextStyle(
+        fontSize = 18.sp,
+        lineHeight = 22.sp,
+        fontWeight = FontWeight.ExtraBold
+    )
+    val body = TextStyle(
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+        fontWeight = FontWeight.SemiBold
+    )
+    val bodyBold = TextStyle(
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+        fontWeight = FontWeight.ExtraBold
+    )
+    val caption = TextStyle(
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        fontWeight = FontWeight.SemiBold
+    )
+    val captionBold = TextStyle(
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        fontWeight = FontWeight.ExtraBold
+    )
 }
 
 @Composable

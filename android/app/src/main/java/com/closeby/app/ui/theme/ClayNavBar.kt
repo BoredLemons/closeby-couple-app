@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -71,10 +72,10 @@ fun FloatingClayNavBar(
     val capsuleShape = RoundedCornerShape(999.dp)
 
     // Matte polymer clay tones — solid flat colors with physical underside lip (no shiny gradients)
-    val outerBase = if (colors.isNight) Color(0xFF42362E) else Color(0xFFF3E9DE)
-    val outerLip = if (colors.isNight) Color(0xFF28201A) else Color(0xFFCDB9A3)
-    val outerBorder = if (colors.isNight) Color(0xFF5A4A3F) else Color(0xFFD5C1AB)
-    val outerStitch = if (colors.isNight) Color(0x47E6D5C3) else Color(0x4A85705E)
+    val outerBase = colors.chrome
+    val outerLip = colors.lip
+    val outerBorder = colors.chromeBorder
+    val outerStitch = if (colors.isNight) Color(0x38E6D5C3) else Color(0x3A85705E)
 
     val activeBase = if (colors.isNight) Color(0xFFCF7660) else Color(0xFFD97A64)
     val activeLip = if (colors.isNight) Color(0xFF8F4938) else Color(0xFFB35B46)
@@ -92,7 +93,7 @@ fun FloatingClayNavBar(
     // Physical 3D stacked slab: soft drop shadow -> thick matte clay underside lip -> matte felt top face
     Box(
         modifier = modifier
-            .width(276.dp)
+            .width(292.dp)
             .height(70.dp)
             .shadow(
                 elevation = if (colors.isNight) 14.dp else 12.dp,
@@ -256,12 +257,13 @@ private fun ClayNavSlot(
             tint = tint,
             modifier = Modifier.size(if (selected) 21.dp else 20.dp)
         )
+        Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = label,
             color = tint,
-            fontSize = 9.sp,
-            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Bold,
-            letterSpacing = 0.3.sp,
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+            letterSpacing = 0.2.sp,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis

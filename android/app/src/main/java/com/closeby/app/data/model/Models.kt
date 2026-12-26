@@ -40,6 +40,88 @@ enum class PhotoSlot(val id: String, val label: String) {
     SHELF_FRAME("shelf_frame", "Shelf Frame")
 }
 
+enum class PicDropType {
+    PHOTO,
+    SKETCH,
+    NOTE
+}
+
+enum class PicDropCardColor(val label: String, val bgHex: Long, val textHex: Long) {
+    BUTTER_CREAM("Butter Cream", 0xFFFDF0C8, 0xFF46372E),
+    BLUSH_CORAL("Blush Coral", 0xFFF9D8CE, 0xFF46372E),
+    SAGE_MIST("Sage Mist", 0xFFDCEBE2, 0xFF2F4238),
+    WARM_COCOA("Warm Cocoa", 0xFF6B5344, 0xFFFFFBF5);
+
+    companion object {
+        fun fromName(name: String?): PicDropCardColor {
+            return entries.firstOrNull { it.name == name } ?: BUTTER_CREAM
+        }
+    }
+}
+
+data class PicDrop(
+    val id: String = "",
+    val type: PicDropType = PicDropType.NOTE,
+    val imageBase64: String = "",
+    val text: String = "",
+    val cardColor: String = PicDropCardColor.BUTTER_CREAM.name,
+    val authorUid: String = "",
+    val authorName: String = "",
+    val authorRole: PartnerRole = PartnerRole.GIRL,
+    val createdAtMillis: Long = 0L
+)
+
+enum class DrawGuessCategory(val label: String, val emoji: String) {
+    FOOD("Food", "🍜"),
+    ANIMAL("Animal", "🐾"),
+    MEMORY("Memory", "💛"),
+    PLACE("Place", "📍"),
+    MOVIE("Movie", "🎬"),
+    OTHER("Other", "✨");
+
+    companion object {
+        fun fromName(name: String?): DrawGuessCategory {
+            return entries.firstOrNull { it.name == name } ?: OTHER
+        }
+    }
+}
+
+enum class DrawGuessStatus {
+    ACTIVE,
+    WON,
+    LOST
+}
+
+data class DrawGuessRound(
+    val id: String = "",
+    val drawerUid: String = "",
+    val drawerName: String = "",
+    val drawerRole: PartnerRole = PartnerRole.GIRL,
+    val category: String = DrawGuessCategory.OTHER.name,
+    val answer: String = "",
+    val hints: List<String> = emptyList(),
+    val imageBase64: String = "",
+    val guesses: List<String> = emptyList(),
+    val status: DrawGuessStatus = DrawGuessStatus.ACTIVE,
+    val createdAtMillis: Long = 0L,
+    val updatedAtMillis: Long = 0L
+)
+
+enum class AlbumReactionType(val emoji: String, val label: String) {
+    HEART("❤️", "Love"),
+    LAUGH("😂", "Haha")
+}
+
+data class AlbumReaction(
+    val itemId: String = "",
+    val uid: String = "",
+    val authorName: String = "",
+    val authorRole: PartnerRole = PartnerRole.GIRL,
+    val heart: Boolean = false,
+    val laugh: Boolean = false,
+    val updatedAtMillis: Long = 0L
+)
+
 enum class AppTab(val routeKey: String) {
     LOCATION("location"),
     ROOM("room"),
@@ -133,6 +215,7 @@ data class RoomEvent(
 )
 
 data class CoupleRoomState(
+    val isLoaded: Boolean = false,
     val isDemoMode: Boolean = true,
     val hasFirebaseConfig: Boolean = false,
     val isSignedInWithGoogle: Boolean = false,
@@ -150,6 +233,9 @@ data class CoupleRoomState(
     val latteArt: LatteArtPost = LatteArtPost(),
     val moods: List<MoodEntry> = emptyList(),
     val roomPhotos: Map<String, RoomPhoto> = emptyMap(),
+    val picDrops: List<PicDrop> = emptyList(),
+    val drawGuessRounds: List<DrawGuessRound> = emptyList(),
+    val albumReactions: List<AlbumReaction> = emptyList(),
     val milestones: List<Milestone> = emptyList(),
     val latestEvent: RoomEvent? = null,
     val distanceKm: Double = 4.2,

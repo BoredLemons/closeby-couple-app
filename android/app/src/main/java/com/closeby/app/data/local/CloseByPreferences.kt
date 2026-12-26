@@ -10,7 +10,12 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.closeby.app.data.model.AlbumReaction
+import com.closeby.app.data.model.AlbumReactionType
 import com.closeby.app.data.model.BusyActivity
+import com.closeby.app.data.model.DrawGuessCategory
+import com.closeby.app.data.model.DrawGuessRound
+import com.closeby.app.data.model.DrawGuessStatus
 import com.closeby.app.data.model.FridgeNote
 import com.closeby.app.data.model.LatteArtPost
 import com.closeby.app.data.model.LightingMode
@@ -19,6 +24,9 @@ import com.closeby.app.data.model.MoodEntry
 import com.closeby.app.data.model.MoodType
 import com.closeby.app.data.model.PartnerProfile
 import com.closeby.app.data.model.PartnerRole
+import com.closeby.app.data.model.PicDrop
+import com.closeby.app.data.model.PicDropCardColor
+import com.closeby.app.data.model.PicDropType
 import com.closeby.app.data.model.RoomPhoto
 import com.closeby.app.util.DateUtils
 import kotlinx.coroutines.flow.Flow
@@ -31,6 +39,14 @@ private val Context.closeByDataStore: DataStore<Preferences> by preferencesDataS
     name = "closeby_preferences"
 )
 
+data class TelemetryUploadCache(
+    val lat: Double? = null,
+    val lon: Double? = null,
+    val battery: Int = -1,
+    val isCharging: Boolean = false,
+    val timestampMillis: Long = 0L
+)
+
 data class WidgetSnapshot(
     val myRole: PartnerRole = PartnerRole.GIRL,
     val myName: String = "You",
@@ -40,10 +56,18 @@ data class WidgetSnapshot(
     val partnerBattery: Int = 78,
     val partnerCharging: Boolean = true,
     val partnerUpdatedAtMillis: Long = System.currentTimeMillis(),
+    val partnerIsFree: Boolean = true,
+    val partnerBusyActivity: BusyActivity = BusyActivity.NONE,
+    val lightingMode: LightingMode = LightingMode.DAY,
     val nextMilestoneTitle: String = "3rd Anniversary",
     val nextMilestoneTargetEpochDay: Long = DateUtils.todayEpochDay() + 41L,
     val nextMilestoneIcon: String = "💍",
-    val relationshipStartEpochDay: Long = DateUtils.todayEpochDay() - 216L
+    val relationshipStartEpochDay: Long = DateUtils.todayEpochDay() - 216L,
+    val latestPicDropType: String = "",
+    val latestPicDropText: String = "",
+    val latestPicDropCardColor: String = PicDropCardColor.BUTTER_CREAM.name,
+    val latestPicDropAuthorName: String = "",
+    val latestPicDropUpdatedAt: Long = 0L
 )
 
 data class PersistedSettings(
@@ -67,7 +91,10 @@ data class PersistedSettings(
     val lastSeenLighting: String = "",
     val lastSeenMilestoneIds: Set<String> = emptySet(),
     val lastSeenMoodAt: Long = 0L,
-    val lastSeenPhotoAt: Long = 0L
+    val lastSeenPhotoAt: Long = 0L,
+    val lastSeenPicDropAt: Long = 0L,
+    val lastOpenedPicDropAt: Long = 0L,
+    val lastSeenDrawGuessAt: Long = 0L
 )
 
 data class DemoSnapshot(
@@ -89,6 +116,9 @@ data class DemoSnapshot(
     val latteArt: LatteArtPost = LatteArtPost(),
     val moods: List<MoodEntry> = emptyList(),
     val roomPhotos: Map<String, RoomPhoto> = emptyMap(),
+    val picDrops: List<PicDrop> = emptyList(),
+    val drawGuessRounds: List<DrawGuessRound> = emptyList(),
+    val albumReactions: List<AlbumReaction> = emptyList(),
     val milestones: List<Milestone> = defaultMilestones()
 )
 
@@ -140,6 +170,9 @@ class CloseByPreferences(private val context: Context) {
         val LAST_SEEN_MILESTONE_IDS = stringPreferencesKey("last_seen_milestone_ids")
         val LAST_SEEN_MOOD_AT = longPreferencesKey("last_seen_mood_at")
         val LAST_SEEN_PHOTO_AT = longPreferencesKey("last_seen_photo_at")
+        val LAST_SEEN_PIC_DROP_AT = longPreferencesKey("last_seen_pic_drop_at")
+        val LAST_OPENED_PIC_DROP_AT = longPreferencesKey("last_opened_pic_drop_at")
+        val LAST_SEEN_DRAW_GUESS_AT = longPreferencesKey("last_seen_draw_guess_at")
 
         // Demo state
         val DEMO_MY_FREE = booleanPreferencesKey("demo_my_free")
@@ -171,6 +204,9 @@ class CloseByPreferences(private val context: Context) {
         val DEMO_LATTE_COMMENT_UPDATED = longPreferencesKey("demo_latte_comment_updated")
         val DEMO_MOODS_JSON = stringPreferencesKey("demo_moods_json")
         val DEMO_PHOTOS_JSON = stringPreferencesKey("demo_photos_json")
+        val DEMO_PIC_DROPS_JSON = stringPreferencesKey("demo_pic_drops_json")
+        val DEMO_DRAW_GUESS_JSON = stringPreferencesKey("demo_draw_guess_json")
+        val DEMO_ALBUM_REACTIONS_JSON = stringPreferencesKey("demo_album_reactions_json")
         val DEMO_MILESTONES_JSON = stringPreferencesKey("demo_milestones_json")
 
         // Widget snapshot (shared between Demo & Firebase live sync)
@@ -179,9 +215,26 @@ class CloseByPreferences(private val context: Context) {
         val W_PARTNER_BAT = intPreferencesKey("widget_partner_bat")
         val W_PARTNER_CHG = booleanPreferencesKey("widget_partner_chg")
         val W_PARTNER_UPDATED = longPreferencesKey("widget_partner_updated")
+        val W_PARTNER_FREE = booleanPreferencesKey("widget_partner_free")
+        val W_PARTNER_BUSY = stringPreferencesKey("widget_partner_busy")
         val W_MS_TITLE = stringPreferencesKey("widget_ms_title")
         val W_MS_EPOCH = longPreferencesKey("widget_ms_epoch")
         val W_MS_ICON = stringPreferencesKey("widget_ms_icon")
+        val W_LIGHTING = stringPreferencesKey("widget_lighting")
+        val W_PIC_DROP_TYPE = stringPreferencesKey("widget_pic_drop_type")
+        val W_PIC_DROP_TEXT = stringPreferencesKey("widget_pic_drop_text")
+        val W_PIC_DROP_COLOR = stringPreferencesKey("widget_pic_drop_color")
+        val W_PIC_DROP_AUTHOR = stringPreferencesKey("widget_pic_drop_author")
+        val W_PIC_DROP_UPDATED = longPreferencesKey("widget_pic_drop_updated")
+        val W_MAP_CACHE_KEY = stringPreferencesKey("widget_map_cache_key")
+        val W_CACHED_PIC_DROP_ID = stringPreferencesKey("widget_cached_pic_drop_id")
+
+        // Telemetry upload throttle cache (battery optimization)
+        val LAST_UPLOAD_LAT = doublePreferencesKey("last_upload_lat")
+        val LAST_UPLOAD_LON = doublePreferencesKey("last_upload_lon")
+        val LAST_UPLOAD_BAT = intPreferencesKey("last_upload_bat")
+        val LAST_UPLOAD_CHG = booleanPreferencesKey("last_upload_chg")
+        val LAST_UPLOAD_MILLIS = longPreferencesKey("last_upload_millis")
     }
 
     val settingsFlow: Flow<PersistedSettings> = context.closeByDataStore.data.map { p ->
@@ -212,7 +265,10 @@ class CloseByPreferences(private val context: Context) {
             lastSeenMilestoneIds = (p[Keys.LAST_SEEN_MILESTONE_IDS] ?: "")
                 .split(",").filter { it.isNotBlank() }.toSet(),
             lastSeenMoodAt = p[Keys.LAST_SEEN_MOOD_AT] ?: 0L,
-            lastSeenPhotoAt = p[Keys.LAST_SEEN_PHOTO_AT] ?: 0L
+            lastSeenPhotoAt = p[Keys.LAST_SEEN_PHOTO_AT] ?: 0L,
+            lastSeenPicDropAt = p[Keys.LAST_SEEN_PIC_DROP_AT] ?: 0L,
+            lastOpenedPicDropAt = p[Keys.LAST_OPENED_PIC_DROP_AT] ?: 0L,
+            lastSeenDrawGuessAt = p[Keys.LAST_SEEN_DRAW_GUESS_AT] ?: 0L
         )
     }
 
@@ -238,7 +294,7 @@ class CloseByPreferences(private val context: Context) {
                     ?: "Don't forget our movie night tonight! I'll grab the caramel popcorn on my way over.",
                 authorName = p[Keys.DEMO_FRIDGE_AUTHOR] ?: (p[Keys.PARTNER_NAME] ?: "Partner"),
                 authorRole = parseRole(p[Keys.DEMO_FRIDGE_ROLE], PartnerRole.BOY),
-                updatedAtMillis = p[Keys.DEMO_FRIDGE_UPDATED] ?: (now - 3_600_000L)
+                updatedAtMillis = p[Keys.DEMO_FRIDGE_UPDATED] ?: 1L
             ),
             latteArt = LatteArtPost(
                 imageBase64 = p[Keys.DEMO_LATTE_IMAGE_B64] ?: "",
@@ -253,6 +309,9 @@ class CloseByPreferences(private val context: Context) {
             ),
             moods = decodeMoods(p[Keys.DEMO_MOODS_JSON]),
             roomPhotos = decodeRoomPhotos(p[Keys.DEMO_PHOTOS_JSON]),
+            picDrops = decodePicDrops(p[Keys.DEMO_PIC_DROPS_JSON]),
+            drawGuessRounds = decodeDrawGuessRounds(p[Keys.DEMO_DRAW_GUESS_JSON]),
+            albumReactions = decodeAlbumReactions(p[Keys.DEMO_ALBUM_REACTIONS_JSON]),
             milestones = decodeMilestones(p[Keys.DEMO_MILESTONES_JSON])
         )
     }
@@ -261,6 +320,7 @@ class CloseByPreferences(private val context: Context) {
         val p = context.closeByDataStore.data.first()
         val today = DateUtils.todayEpochDay()
         val defaultStart = today - 216L
+        val lightingRaw = p[Keys.W_LIGHTING] ?: p[Keys.LIGHTING_MODE]
         return WidgetSnapshot(
             myRole = parseRole(p[Keys.MY_ROLE], PartnerRole.GIRL),
             myName = p[Keys.MY_NAME] ?: "You",
@@ -270,11 +330,109 @@ class CloseByPreferences(private val context: Context) {
             partnerBattery = p[Keys.W_PARTNER_BAT] ?: (p[Keys.DEMO_PARTNER_BAT] ?: 78),
             partnerCharging = p[Keys.W_PARTNER_CHG] ?: (p[Keys.DEMO_PARTNER_CHG] ?: true),
             partnerUpdatedAtMillis = p[Keys.W_PARTNER_UPDATED] ?: System.currentTimeMillis(),
+            partnerIsFree = p[Keys.W_PARTNER_FREE] ?: (p[Keys.DEMO_PARTNER_FREE] ?: true),
+            partnerBusyActivity = parseBusy(p[Keys.W_PARTNER_BUSY] ?: p[Keys.DEMO_PARTNER_BUSY_ACTIVITY]),
+            lightingMode = if (lightingRaw == LightingMode.NIGHT.name) LightingMode.NIGHT else LightingMode.DAY,
             nextMilestoneTitle = p[Keys.W_MS_TITLE] ?: "3rd Anniversary",
             nextMilestoneTargetEpochDay = p[Keys.W_MS_EPOCH] ?: (today + 41L),
             nextMilestoneIcon = p[Keys.W_MS_ICON] ?: "💍",
-            relationshipStartEpochDay = p[Keys.START_EPOCH_DAY] ?: defaultStart
+            relationshipStartEpochDay = p[Keys.START_EPOCH_DAY] ?: defaultStart,
+            latestPicDropType = p[Keys.W_PIC_DROP_TYPE] ?: "",
+            latestPicDropText = p[Keys.W_PIC_DROP_TEXT] ?: "",
+            latestPicDropCardColor = p[Keys.W_PIC_DROP_COLOR] ?: PicDropCardColor.BUTTER_CREAM.name,
+            latestPicDropAuthorName = p[Keys.W_PIC_DROP_AUTHOR] ?: "",
+            latestPicDropUpdatedAt = p[Keys.W_PIC_DROP_UPDATED] ?: 0L
         )
+    }
+
+    suspend fun getWidgetMapCacheKey(): String {
+        return context.closeByDataStore.data.first()[Keys.W_MAP_CACHE_KEY] ?: ""
+    }
+
+    suspend fun setWidgetMapCacheKey(key: String) {
+        context.closeByDataStore.edit { it[Keys.W_MAP_CACHE_KEY] = key }
+    }
+
+    suspend fun getLastCachedPicDropId(): String {
+        return context.closeByDataStore.data.first()[Keys.W_CACHED_PIC_DROP_ID] ?: ""
+    }
+
+    suspend fun setLastCachedPicDropId(id: String) {
+        context.closeByDataStore.edit { it[Keys.W_CACHED_PIC_DROP_ID] = id }
+    }
+
+    suspend fun getLastTelemetryUpload(): TelemetryUploadCache {
+        val p = context.closeByDataStore.data.first()
+        return TelemetryUploadCache(
+            lat = p[Keys.LAST_UPLOAD_LAT],
+            lon = p[Keys.LAST_UPLOAD_LON],
+            battery = p[Keys.LAST_UPLOAD_BAT] ?: -1,
+            isCharging = p[Keys.LAST_UPLOAD_CHG] ?: false,
+            timestampMillis = p[Keys.LAST_UPLOAD_MILLIS] ?: 0L
+        )
+    }
+
+    suspend fun saveLastTelemetryUpload(lat: Double?, lon: Double?, battery: Int, isCharging: Boolean, timestampMillis: Long) {
+        context.closeByDataStore.edit { p ->
+            if (lat != null && lon != null) {
+                p[Keys.LAST_UPLOAD_LAT] = lat
+                p[Keys.LAST_UPLOAD_LON] = lon
+            }
+            p[Keys.LAST_UPLOAD_BAT] = battery
+            p[Keys.LAST_UPLOAD_CHG] = isCharging
+            p[Keys.LAST_UPLOAD_MILLIS] = timestampMillis
+        }
+    }
+
+    /**
+     * Atomically swaps local identity & demo telemetry so a developer can test
+     * the exact other partner's POV in Demo Mode.
+     */
+    suspend fun switchDemoPov() {
+        val now = System.currentTimeMillis()
+        context.closeByDataStore.edit { p ->
+            val oldMyRole = parseRole(p[Keys.MY_ROLE], PartnerRole.GIRL)
+            val newMyRole = oldMyRole.opposite
+            val oldMyName = p[Keys.MY_NAME] ?: "You"
+            val oldPartnerName = p[Keys.PARTNER_NAME] ?: "Partner"
+
+            val oldMyFree = p[Keys.DEMO_MY_FREE] ?: true
+            val oldPartnerFree = p[Keys.DEMO_PARTNER_FREE] ?: true
+            val oldMyBusy = p[Keys.DEMO_MY_BUSY_ACTIVITY] ?: BusyActivity.NONE.name
+            val oldPartnerBusy = p[Keys.DEMO_PARTNER_BUSY_ACTIVITY] ?: BusyActivity.NONE.name
+            val oldMyLat = p[Keys.DEMO_MY_LAT] ?: 37.7749
+            val oldMyLon = p[Keys.DEMO_MY_LON] ?: -122.4194
+            val oldPartnerLat = p[Keys.DEMO_PARTNER_LAT] ?: 37.8044
+            val oldPartnerLon = p[Keys.DEMO_PARTNER_LON] ?: -122.4484
+            val oldMyBat = p[Keys.DEMO_MY_BAT] ?: 86
+            val oldPartnerBat = p[Keys.DEMO_PARTNER_BAT] ?: 78
+            val oldMyChg = p[Keys.DEMO_MY_CHG] ?: false
+            val oldPartnerChg = p[Keys.DEMO_PARTNER_CHG] ?: true
+            val oldMyUpd = p[Keys.DEMO_MY_UPDATED] ?: now
+            val oldPartnerUpd = p[Keys.DEMO_PARTNER_UPDATED] ?: (now - 180_000L)
+
+            p[Keys.MY_ROLE] = newMyRole.name
+            p[Keys.MY_NAME] = oldPartnerName
+            p[Keys.PARTNER_NAME] = oldMyName
+
+            p[Keys.DEMO_MY_FREE] = oldPartnerFree
+            p[Keys.DEMO_PARTNER_FREE] = oldMyFree
+            p[Keys.DEMO_MY_BUSY_ACTIVITY] = oldPartnerBusy
+            p[Keys.DEMO_PARTNER_BUSY_ACTIVITY] = oldMyBusy
+            p[Keys.DEMO_MY_LAT] = oldPartnerLat
+            p[Keys.DEMO_MY_LON] = oldPartnerLon
+            p[Keys.DEMO_PARTNER_LAT] = oldMyLat
+            p[Keys.DEMO_PARTNER_LON] = oldMyLon
+            p[Keys.DEMO_MY_BAT] = oldPartnerBat
+            p[Keys.DEMO_PARTNER_BAT] = oldMyBat
+            p[Keys.DEMO_MY_CHG] = oldPartnerChg
+            p[Keys.DEMO_PARTNER_CHG] = oldMyChg
+            p[Keys.DEMO_MY_UPDATED] = oldPartnerUpd
+            p[Keys.DEMO_PARTNER_UPDATED] = oldMyUpd
+
+            // Re-seed notification baseline silently so swapping POV never triggers fake alerts
+            p[Keys.ACTION_BASELINE_SEEDED] = false
+        }
     }
 
     suspend fun saveWidgetSnapshot(
@@ -282,7 +440,9 @@ class CloseByPreferences(private val context: Context) {
         hasBothLocations: Boolean,
         partner: PartnerProfile,
         nextMilestone: Milestone?,
-        startEpochDay: Long
+        startEpochDay: Long,
+        lightingMode: LightingMode,
+        latestPicDrop: PicDrop?
     ) {
         context.closeByDataStore.edit { p ->
             p[Keys.W_DISTANCE_KM] = distanceKm
@@ -290,12 +450,28 @@ class CloseByPreferences(private val context: Context) {
             p[Keys.W_PARTNER_BAT] = partner.batteryLevel
             p[Keys.W_PARTNER_CHG] = partner.isCharging
             p[Keys.W_PARTNER_UPDATED] = partner.lastUpdatedMillis
+            p[Keys.W_PARTNER_FREE] = partner.isFree
+            p[Keys.W_PARTNER_BUSY] = partner.busyActivity.name
+            p[Keys.W_LIGHTING] = lightingMode.name
             p[Keys.PARTNER_NAME] = partner.name
             p[Keys.START_EPOCH_DAY] = startEpochDay
             if (nextMilestone != null) {
                 p[Keys.W_MS_TITLE] = nextMilestone.title
                 p[Keys.W_MS_EPOCH] = nextMilestone.targetEpochDay
                 p[Keys.W_MS_ICON] = nextMilestone.icon
+            }
+            if (latestPicDrop != null) {
+                p[Keys.W_PIC_DROP_TYPE] = latestPicDrop.type.name
+                p[Keys.W_PIC_DROP_TEXT] = latestPicDrop.text
+                p[Keys.W_PIC_DROP_COLOR] = latestPicDrop.cardColor
+                p[Keys.W_PIC_DROP_AUTHOR] = latestPicDrop.authorName
+                p[Keys.W_PIC_DROP_UPDATED] = latestPicDrop.createdAtMillis
+            } else {
+                p[Keys.W_PIC_DROP_TYPE] = ""
+                p[Keys.W_PIC_DROP_TEXT] = ""
+                p[Keys.W_PIC_DROP_COLOR] = PicDropCardColor.BUTTER_CREAM.name
+                p[Keys.W_PIC_DROP_AUTHOR] = ""
+                p[Keys.W_PIC_DROP_UPDATED] = 0L
             }
         }
     }
@@ -366,7 +542,9 @@ class CloseByPreferences(private val context: Context) {
         lighting: String,
         milestoneIds: Set<String>,
         moodAt: Long,
-        photoAt: Long
+        photoAt: Long,
+        picDropAt: Long,
+        drawGuessAt: Long
     ) {
         context.closeByDataStore.edit { p ->
             p[Keys.ACTION_BASELINE_SEEDED] = true
@@ -379,7 +557,21 @@ class CloseByPreferences(private val context: Context) {
             p[Keys.LAST_SEEN_MILESTONE_IDS] = milestoneIds.joinToString(",")
             p[Keys.LAST_SEEN_MOOD_AT] = moodAt
             p[Keys.LAST_SEEN_PHOTO_AT] = photoAt
+            p[Keys.LAST_SEEN_PIC_DROP_AT] = picDropAt
+            p[Keys.LAST_SEEN_DRAW_GUESS_AT] = drawGuessAt
         }
+    }
+
+    suspend fun markDrawGuessSeen(ts: Long) {
+        context.closeByDataStore.edit { it[Keys.LAST_SEEN_DRAW_GUESS_AT] = ts }
+    }
+
+    suspend fun markPicDropSeen(ts: Long) {
+        context.closeByDataStore.edit { it[Keys.LAST_SEEN_PIC_DROP_AT] = ts }
+    }
+
+    suspend fun markPicDropOpened(ts: Long) {
+        context.closeByDataStore.edit { it[Keys.LAST_OPENED_PIC_DROP_AT] = ts }
     }
 
     suspend fun markMoodSeen(ts: Long) {
@@ -492,6 +684,223 @@ class CloseByPreferences(private val context: Context) {
         context.closeByDataStore.edit { p ->
             p[Keys.DEMO_PHOTOS_JSON] = encodeRoomPhotos(current)
         }
+    }
+
+    suspend fun addDemoPicDrop(drop: PicDrop) {
+        val current = demoFlow.first().picDrops.toMutableList()
+        current.removeAll { it.id == drop.id }
+        current.add(0, drop)
+        val trimmed = current.sortedByDescending { it.createdAtMillis }.take(20)
+        context.closeByDataStore.edit { p ->
+            p[Keys.DEMO_PIC_DROPS_JSON] = encodePicDrops(trimmed)
+        }
+    }
+
+    suspend fun deleteDemoPicDrop(id: String) {
+        val current = demoFlow.first().picDrops.filterNot { it.id == id }
+        context.closeByDataStore.edit { p ->
+            p[Keys.DEMO_PIC_DROPS_JSON] = encodePicDrops(current)
+        }
+    }
+
+    suspend fun upsertDemoDrawGuess(round: DrawGuessRound) {
+        val current = demoFlow.first().drawGuessRounds.toMutableList()
+        current.removeAll { it.id == round.id }
+        current.add(0, round)
+        val trimmed = current.sortedByDescending { it.createdAtMillis }.take(10)
+        context.closeByDataStore.edit { p ->
+            p[Keys.DEMO_DRAW_GUESS_JSON] = encodeDrawGuessRounds(trimmed)
+        }
+    }
+
+    suspend fun deleteDemoDrawGuess(roundId: String) {
+        val current = demoFlow.first().drawGuessRounds.filterNot { it.id == roundId }
+        context.closeByDataStore.edit { p ->
+            p[Keys.DEMO_DRAW_GUESS_JSON] = encodeDrawGuessRounds(current)
+        }
+    }
+
+    suspend fun toggleDemoAlbumReaction(
+        itemId: String,
+        uid: String,
+        authorName: String,
+        authorRole: PartnerRole,
+        type: AlbumReactionType
+    ) {
+        val current = demoFlow.first().albumReactions.toMutableList()
+        val existing = current.firstOrNull { it.itemId == itemId && it.uid == uid }
+        val nextHeart = if (type == AlbumReactionType.HEART) !(existing?.heart ?: false) else (existing?.heart ?: false)
+        val nextLaugh = if (type == AlbumReactionType.LAUGH) !(existing?.laugh ?: false) else (existing?.laugh ?: false)
+        current.removeAll { it.itemId == itemId && it.uid == uid }
+        if (nextHeart || nextLaugh) {
+            current.add(
+                0,
+                AlbumReaction(
+                    itemId = itemId,
+                    uid = uid,
+                    authorName = authorName,
+                    authorRole = authorRole,
+                    heart = nextHeart,
+                    laugh = nextLaugh,
+                    updatedAtMillis = System.currentTimeMillis()
+                )
+            )
+        }
+        context.closeByDataStore.edit { p ->
+            p[Keys.DEMO_ALBUM_REACTIONS_JSON] = encodeAlbumReactions(current.take(200))
+        }
+    }
+
+    private fun encodeAlbumReactions(reactions: List<AlbumReaction>): String {
+        val arr = JSONArray()
+        reactions.take(200).forEach { r ->
+            arr.put(
+                JSONObject()
+                    .put("itemId", r.itemId)
+                    .put("uid", r.uid)
+                    .put("authorName", r.authorName)
+                    .put("authorRole", r.authorRole.name)
+                    .put("heart", r.heart)
+                    .put("laugh", r.laugh)
+                    .put("updatedAtMillis", r.updatedAtMillis)
+            )
+        }
+        return arr.toString()
+    }
+
+    private fun decodeAlbumReactions(raw: String?): List<AlbumReaction> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(
+                        AlbumReaction(
+                            itemId = o.optString("itemId"),
+                            uid = o.optString("uid"),
+                            authorName = o.optString("authorName"),
+                            authorRole = parseRole(o.optString("authorRole"), PartnerRole.GIRL),
+                            heart = o.optBoolean("heart", false),
+                            laugh = o.optBoolean("laugh", false),
+                            updatedAtMillis = o.optLong("updatedAtMillis", 0L)
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun encodeDrawGuessRounds(rounds: List<DrawGuessRound>): String {
+        val arr = JSONArray()
+        rounds.take(10).forEach { r ->
+            arr.put(
+                JSONObject()
+                    .put("id", r.id)
+                    .put("drawerUid", r.drawerUid)
+                    .put("drawerName", r.drawerName)
+                    .put("drawerRole", r.drawerRole.name)
+                    .put("category", r.category)
+                    .put("answer", r.answer)
+                    .put("hints", JSONArray().apply { r.hints.take(2).forEach { put(it) } })
+                    .put("imageBase64", r.imageBase64)
+                    .put("guesses", JSONArray().apply { r.guesses.take(3).forEach { put(it) } })
+                    .put("status", r.status.name)
+                    .put("createdAtMillis", r.createdAtMillis)
+                    .put("updatedAtMillis", r.updatedAtMillis)
+            )
+        }
+        return arr.toString()
+    }
+
+    private fun decodeDrawGuessRounds(raw: String?): List<DrawGuessRound> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val hintsArr = o.optJSONArray("hints")
+                    val guessesArr = o.optJSONArray("guesses")
+                    val statusName = o.optString("status")
+                    add(
+                        DrawGuessRound(
+                            id = o.optString("id"),
+                            drawerUid = o.optString("drawerUid"),
+                            drawerName = o.optString("drawerName"),
+                            drawerRole = parseRole(o.optString("drawerRole"), PartnerRole.GIRL),
+                            category = o.optString("category", DrawGuessCategory.OTHER.name),
+                            answer = o.optString("answer"),
+                            hints = buildList {
+                                if (hintsArr != null) {
+                                    for (j in 0 until hintsArr.length()) {
+                                        val s = hintsArr.optString(j)
+                                        if (s.isNotBlank()) add(s)
+                                    }
+                                }
+                            },
+                            imageBase64 = o.optString("imageBase64"),
+                            guesses = buildList {
+                                if (guessesArr != null) {
+                                    for (j in 0 until guessesArr.length()) {
+                                        val s = guessesArr.optString(j)
+                                        if (s.isNotBlank()) add(s)
+                                    }
+                                }
+                            },
+                            status = DrawGuessStatus.entries.firstOrNull { it.name == statusName } ?: DrawGuessStatus.ACTIVE,
+                            createdAtMillis = o.optLong("createdAtMillis", 0L),
+                            updatedAtMillis = o.optLong("updatedAtMillis", 0L)
+                        )
+                    )
+                }
+            }.sortedByDescending { it.createdAtMillis }.take(10)
+        }.getOrDefault(emptyList())
+    }
+
+    private fun encodePicDrops(drops: List<PicDrop>): String {
+        val arr = JSONArray()
+        drops.take(20).forEach { d ->
+            arr.put(
+                JSONObject()
+                    .put("id", d.id)
+                    .put("type", d.type.name)
+                    .put("imageBase64", d.imageBase64)
+                    .put("text", d.text)
+                    .put("cardColor", d.cardColor)
+                    .put("authorUid", d.authorUid)
+                    .put("authorName", d.authorName)
+                    .put("authorRole", d.authorRole.name)
+                    .put("createdAtMillis", d.createdAtMillis)
+            )
+        }
+        return arr.toString()
+    }
+
+    private fun decodePicDrops(raw: String?): List<PicDrop> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val typeName = o.optString("type")
+                    add(
+                        PicDrop(
+                            id = o.optString("id"),
+                            type = PicDropType.entries.firstOrNull { it.name == typeName } ?: PicDropType.NOTE,
+                            imageBase64 = o.optString("imageBase64", ""),
+                            text = o.optString("text", ""),
+                            cardColor = o.optString("cardColor", PicDropCardColor.BUTTER_CREAM.name),
+                            authorUid = o.optString("authorUid", ""),
+                            authorName = o.optString("authorName", ""),
+                            authorRole = parseRole(o.optString("authorRole"), PartnerRole.GIRL),
+                            createdAtMillis = o.optLong("createdAtMillis", 0L)
+                        )
+                    )
+                }
+            }.sortedByDescending { it.createdAtMillis }.take(20)
+        }.getOrDefault(emptyList())
     }
 
     private fun encodeMoods(moods: List<MoodEntry>): String {

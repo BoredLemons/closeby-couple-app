@@ -2,9 +2,13 @@ package com.closeby.app.ui.theme
 
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -12,31 +16,36 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -45,14 +54,11 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.runtime.remember
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -62,34 +68,37 @@ import com.closeby.app.data.model.PartnerRole
 @Composable
 fun ClayCard(
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 26.dp,
+    cornerRadius: Dp = 24.dp,
     containerColor: Color = CloseByTheme.colors.surface,
     borderColor: Color = CloseByTheme.colors.border,
     stitched: Boolean = false,
+    showLip: Boolean = false,
+    lipColor: Color = CloseByTheme.colors.lip,
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(cornerRadius)
-    val baseModifier = modifier
+    val stitchColor = if (CloseByTheme.colors.isNight) Color(0x47E6D5C3) else Color(0x4D857266)
+    val lipHeight = if (showLip) 3.5.dp else 0.dp
+
+    val outerModifier = modifier
         .shadow(
-            elevation = if (CloseByTheme.colors.isNight) 10.dp else 8.dp,
+            elevation = if (CloseByTheme.colors.isNight) 10.dp else 7.dp,
             shape = shape,
-            ambientColor = Color(0x333A291D),
-            spotColor = Color(0x333A291D)
+            ambientColor = Color(0x283A291D),
+            spotColor = Color(0x283A291D)
         )
         .clip(shape)
-        .background(
-            brush = Brush.verticalGradient(
-                colors = listOf(
-                    containerColor.copy(alpha = 1f),
-                    lerpSoft(containerColor, borderColor, 0.14f)
-                )
-            )
-        )
-        .border(BorderStroke(2.dp, borderColor), shape)
+        .background(if (showLip) lipColor else containerColor)
         .then(
             if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
         )
+
+    val faceModifier = Modifier
+        .then(if (showLip) Modifier.padding(bottom = lipHeight) else Modifier)
+        .clip(shape)
+        .background(containerColor)
+        .border(BorderStroke(if (showLip) 1.5.dp else 2.dp, borderColor), shape)
         .then(
             if (stitched) {
                 Modifier.drawWithContent {
@@ -97,15 +106,15 @@ fun ClayCard(
                     val inset = 6.dp.toPx()
                     val radius = (cornerRadius - 5.dp).coerceAtLeast(4.dp).toPx()
                     drawRoundRect(
-                        color = Color(0x52857266),
+                        color = stitchColor,
                         topLeft = Offset(inset, inset),
-                        size = androidx.compose.ui.geometry.Size(
+                        size = Size(
                             size.width - inset * 2,
                             size.height - inset * 2
                         ),
                         cornerRadius = CornerRadius(radius, radius),
                         style = Stroke(
-                            width = 1.4.dp.toPx(),
+                            width = 1.3.dp.toPx(),
                             pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
                         )
                     )
@@ -115,15 +124,55 @@ fun ClayCard(
             }
         )
 
-    Box(modifier = baseModifier, content = content)
+    if (showLip) {
+        Box(modifier = outerModifier, propagateMinConstraints = true) {
+            Box(
+                modifier = faceModifier,
+                propagateMinConstraints = true,
+                content = content
+            )
+        }
+    } else {
+        Box(
+            modifier = outerModifier
+                .border(BorderStroke(2.dp, borderColor), shape)
+                .then(
+                    if (stitched) {
+                        Modifier.drawWithContent {
+                            drawContent()
+                            val inset = 6.dp.toPx()
+                            val radius = (cornerRadius - 5.dp).coerceAtLeast(4.dp).toPx()
+                            drawRoundRect(
+                                color = stitchColor,
+                                topLeft = Offset(inset, inset),
+                                size = Size(
+                                    size.width - inset * 2,
+                                    size.height - inset * 2
+                                ),
+                                cornerRadius = CornerRadius(radius, radius),
+                                style = Stroke(
+                                    width = 1.3.dp.toPx(),
+                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+                                )
+                            )
+                        }
+                    } else {
+                        Modifier
+                    }
+                ),
+            content = content
+        )
+    }
 }
 
 @Composable
 fun ClayPill(
     modifier: Modifier = Modifier,
-    containerColor: Color = CloseByTheme.colors.surface,
-    borderColor: Color = CloseByTheme.colors.border,
+    containerColor: Color = CloseByTheme.colors.chrome,
+    borderColor: Color = CloseByTheme.colors.chromeBorder,
+    lipColor: Color = CloseByTheme.colors.lip,
     stitched: Boolean = false,
+    showLip: Boolean = true,
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
@@ -132,7 +181,9 @@ fun ClayPill(
         cornerRadius = 999.dp,
         containerColor = containerColor,
         borderColor = borderColor,
+        lipColor = lipColor,
         stitched = stitched,
+        showLip = showLip,
         onClick = onClick,
         content = content
     )
@@ -146,25 +197,122 @@ fun ClayPrimaryButton(
     enabled: Boolean = true,
     containerColor: Color = CloseByTheme.colors.coral,
     borderColor: Color = CloseByTheme.colors.coralDeep,
-    contentColor: Color = Color(0xFFFFFBF5)
+    contentColor: Color = Color(0xFFFFFBF5),
+    leadingIcon: ImageVector? = null
 ) {
-    val shape = RoundedCornerShape(18.dp)
-    Button(
-        onClick = onClick,
-        enabled = enabled,
-        shape = shape,
-        border = BorderStroke(2.dp, if (enabled) borderColor else CloseByTheme.colors.border),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = containerColor,
-            contentColor = contentColor,
-            disabledContainerColor = CloseByTheme.colors.surfaceAlt,
-            disabledContentColor = CloseByTheme.colors.subtext
-        ),
-        elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp, pressedElevation = 1.dp),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+    val colors = CloseByTheme.colors
+    val shape = RoundedCornerShape(16.dp)
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val lipHeight by animateDpAsState(
+        targetValue = if (pressed && enabled) 1.dp else 3.5.dp,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMediumLow),
+        label = "clayBtnLip"
+    )
+    val bg = if (enabled) containerColor else colors.surfaceAlt
+    val rim = if (enabled) borderColor else colors.border
+    val fg = if (enabled) contentColor else colors.subtext
+
+    Box(
         modifier = modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .shadow(
+                elevation = if (enabled && !pressed) 5.dp else 1.dp,
+                shape = shape,
+                ambientColor = Color(0x283A291D),
+                spotColor = Color(0x283A291D)
+            )
+            .clip(shape)
+            .background(rim)
+            .then(
+                if (enabled) {
+                    Modifier.clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        onClick = onClick
+                    )
+                } else Modifier
+            ),
+        propagateMinConstraints = true
     ) {
-        Text(text = text, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+        Row(
+            modifier = Modifier
+                .padding(bottom = lipHeight)
+                .defaultMinSize(minHeight = 44.5.dp)
+                .clip(shape)
+                .background(bg)
+                .border(BorderStroke(1.5.dp, rim), shape)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (leadingIcon != null) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = fg,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Text(
+                text = text,
+                color = fg,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 14.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+fun ClayIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    tint: Color = CloseByTheme.colors.text,
+    containerColor: Color = CloseByTheme.colors.surfaceAlt,
+    borderColor: Color = CloseByTheme.colors.border
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.92f else 1f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium),
+        label = "clayIconScale"
+    )
+
+    Box(
+        modifier = modifier
+            .size(44.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .alpha(if (enabled) 1f else 0.45f)
+            .clip(CircleShape)
+            .background(containerColor)
+            .border(BorderStroke(1.2.dp, borderColor), CircleShape)
+            .then(
+                if (enabled) {
+                    Modifier.clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        onClick = onClick
+                    )
+                } else Modifier
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(20.dp)
+        )
     }
 }
 
@@ -341,14 +489,4 @@ fun ClayFloatingNote(
             )
         }
     }
-}
-
-private fun lerpSoft(a: Color, b: Color, fraction: Float): Color {
-    val f = fraction.coerceIn(0f, 1f)
-    return Color(
-        red = a.red + (b.red - a.red) * f,
-        green = a.green + (b.green - a.green) * f,
-        blue = a.blue + (b.blue - a.blue) * f,
-        alpha = a.alpha + (b.alpha - a.alpha) * f
-    )
 }

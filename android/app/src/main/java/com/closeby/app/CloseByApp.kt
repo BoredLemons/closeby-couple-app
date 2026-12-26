@@ -4,13 +4,13 @@ import android.app.Application
 import com.closeby.app.notifications.CloseByNotifications
 import com.closeby.app.worker.SyncWorker
 import com.google.firebase.FirebaseApp
-import org.maplibre.android.MapLibre
 
 class CloseByApp : Application() {
     override fun onCreate() {
         super.onCreate()
 
-        runCatching { MapLibre.getInstance(this) }
+        // MapLibre is initialized lazily in LocationScreen / WidgetMapTileRenderer
+        // to avoid loading native GL/C++ libs during background SyncWorker wakeups.
 
         if (BuildConfig.HAS_FIREBASE_CONFIG) {
             runCatching { FirebaseApp.initializeApp(this) }

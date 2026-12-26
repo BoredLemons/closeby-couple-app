@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -55,6 +56,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.closeby.app.ui.theme.ClayCard
 import com.closeby.app.ui.theme.ClayPrimaryButton
 import com.closeby.app.ui.theme.CloseByTheme
+import com.closeby.app.ui.theme.CloseByType
 
 data class PermissionStatusSnapshot(
     val hasForegroundLocation: Boolean,
@@ -150,24 +152,50 @@ fun PermissionsSetupDialog(
         status = checkAllPermissions(context)
     }
 
+    val grantedCount = listOf(
+        status.hasForegroundLocation,
+        status.hasBackgroundLocation,
+        status.hasNotifications,
+        status.isBatteryUnrestricted
+    ).count { it }
+
     Dialog(onDismissRequest = onDismiss) {
-        ClayCard(stitched = true, modifier = Modifier.fillMaxWidth()) {
+        ClayCard(stitched = true, showLip = true, modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    text = "Set Up CloseBy",
-                    color = colors.text,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Black
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Set Up CloseBy",
+                        color = colors.text,
+                        style = CloseByType.title,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (status.allGranted) colors.sage else colors.butter
+                    ) {
+                        Text(
+                            text = "$grantedCount of 4 ready",
+                            color = if (status.allGranted) {
+                                if (colors.isNight) Color(0xFFFFFBF5) else Color(0xFF23362C)
+                            } else {
+                                Color(0xFF4A3928)
+                            },
+                            style = CloseByType.captionBold.copy(fontFeatureSettings = "tnum"),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
                 Text(
                     text = "Allow these so distance, partner battery alerts, and home widgets stay fresh automatically.",
                     color = colors.subtext,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    lineHeight = 17.sp
+                    style = CloseByType.caption
                 )
 
                 PermissionRow(
@@ -286,17 +314,17 @@ private fun PermissionRow(
             )
         }
         Spacer(modifier = Modifier.width(10.dp))
-        Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
             Text(
                 text = title,
                 color = colors.text,
-                fontSize = 12.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.ExtraBold
             )
             Text(
                 text = subtitle,
                 color = colors.subtext,
-                fontSize = 10.sp,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold
             )
         }
@@ -304,7 +332,7 @@ private fun PermissionRow(
             Text(
                 text = "Done",
                 color = colors.sageDeep,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.ExtraBold,
                 modifier = Modifier.padding(horizontal = 8.dp)
             )
@@ -312,15 +340,19 @@ private fun PermissionRow(
             Surface(
                 shape = RoundedCornerShape(999.dp),
                 color = if (enabled) colors.coral else colors.border,
-                modifier = Modifier.clickable(enabled = enabled, onClick = onAllow)
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 44.dp)
+                    .clickable(enabled = enabled, onClick = onAllow)
             ) {
-                Text(
-                    text = "Allow",
-                    color = if (enabled) Color(0xFFFFFBF5) else colors.subtext,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "Allow",
+                        color = if (enabled) Color(0xFFFFFBF5) else colors.subtext,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                    )
+                }
             }
         }
     }

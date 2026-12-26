@@ -18,13 +18,11 @@ import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
-import androidx.glance.layout.Row
-import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
-import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.padding
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
+import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.closeby.app.MainActivity
@@ -32,6 +30,7 @@ import com.closeby.app.R
 import com.closeby.app.data.local.CloseByPreferences
 import com.closeby.app.data.local.WidgetSnapshot
 import com.closeby.app.data.model.AppTab
+import com.closeby.app.data.model.LightingMode
 import com.closeby.app.util.DateUtils
 
 class AnniversaryWidgetReceiver : GlanceAppWidgetReceiver() {
@@ -55,75 +54,48 @@ class AnniversaryWidget : GlanceAppWidget() {
         }
         val daysLeft = DateUtils.daysUntil(s.nextMilestoneTargetEpochDay)
         val countText = when {
-            daysLeft > 0L -> daysLeft.toString()
+            daysLeft > 0L -> "${daysLeft}d"
             daysLeft == 0L -> "Today"
             else -> "${-daysLeft}d ago"
         }
-        val subLabel = when {
-            daysLeft > 0L -> if (daysLeft == 1L) "day left" else "days left"
-            daysLeft == 0L -> "celebrate!"
-            else -> "memory"
-        }
 
-        val textDark = ColorProvider(Color(0xFF46372E))
-        val textMuted = ColorProvider(Color(0xFF857266))
-        val coral = ColorProvider(Color(0xFFD97A64))
+        val isNight = s.lightingMode == LightingMode.NIGHT
+        val cardBg = if (isNight) R.drawable.widget_clay_card_bg_night else R.drawable.widget_clay_card_bg
+        val textDark = ColorProvider(if (isNight) Color(0xFFFFF4E6) else Color(0xFF46372E))
+        val textMuted = ColorProvider(if (isNight) Color(0xFFCBB9A6) else Color(0xFF857266))
+        val coral = ColorProvider(if (isNight) Color(0xFFE0856F) else Color(0xFFD97A64))
 
         Box(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .background(ImageProvider(R.drawable.widget_clay_card_bg))
+                .background(ImageProvider(cardBg))
                 .clickable(actionStartActivity(openUsIntent))
-                .padding(14.dp)
+                .padding(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 8.dp),
+            contentAlignment = Alignment.Center
         ) {
-            Column(modifier = GlanceModifier.fillMaxSize()) {
-                Row(
-                    modifier = GlanceModifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = s.nextMilestoneIcon,
-                        style = TextStyle(fontSize = 18.sp)
-                    )
-                    Spacer(modifier = GlanceModifier.defaultWeight())
-                    Box(
-                        modifier = GlanceModifier
-                            .background(ImageProvider(R.drawable.widget_soft_pill_bg))
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
-                    ) {
-                        Text(
-                            text = "NEXT",
-                            style = TextStyle(color = textMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                        )
-                    }
-                }
-
-                Spacer(modifier = GlanceModifier.defaultWeight())
-
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = s.nextMilestoneIcon,
+                    style = TextStyle(fontSize = 14.sp)
+                )
                 Text(
                     text = countText,
+                    maxLines = 1,
                     style = TextStyle(
-                        color = coral,
-                        fontSize = if (daysLeft > 0L) 34.sp else 22.sp,
+                        color = if (daysLeft < 0L) textMuted else coral,
+                        fontSize = if (daysLeft == 0L || daysLeft < 0L) 14.sp else 19.sp,
                         fontWeight = FontWeight.Bold
                     )
                 )
                 Text(
-                    text = subLabel.uppercase(),
-                    style = TextStyle(color = textMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                )
-
-                Spacer(modifier = GlanceModifier.defaultWeight())
-
-                Text(
                     text = s.nextMilestoneTitle,
                     maxLines = 1,
-                    style = TextStyle(color = textDark, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                )
-                Text(
-                    text = DateUtils.formatDate(s.nextMilestoneTargetEpochDay),
-                    maxLines = 1,
-                    style = TextStyle(color = textMuted, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                    style = TextStyle(
+                        color = if (daysLeft < 0L) textMuted else textDark,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
                 )
             }
         }

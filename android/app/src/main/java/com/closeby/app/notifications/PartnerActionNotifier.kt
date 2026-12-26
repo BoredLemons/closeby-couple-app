@@ -3,6 +3,7 @@ package com.closeby.app.notifications
 import android.content.Context
 import com.closeby.app.data.local.CloseByPreferences
 import com.closeby.app.data.model.CoupleRoomState
+import com.closeby.app.data.model.DrawGuessStatus
 import com.closeby.app.data.model.LightingMode
 import com.closeby.app.data.model.ReactionType
 import kotlinx.coroutines.flow.first
@@ -30,6 +31,8 @@ object PartnerActionNotifier {
         val milestoneIdsNow = state.milestones.map { it.id }.filter { it.isNotBlank() }.toSet()
         val latestMood = state.moods.maxByOrNull { it.updatedAtMillis }
         val latestPhoto = state.roomPhotos.values.maxByOrNull { it.updatedAtMillis }
+        val latestPicDrop = state.picDrops.maxByOrNull { it.createdAtMillis }
+        val latestDrawGuess = state.drawGuessRounds.maxByOrNull { it.updatedAtMillis }
 
         // First observation: seed baseline markers silently so we never spam on launch
         if (!settings.actionBaselineSeeded) {
@@ -42,7 +45,9 @@ object PartnerActionNotifier {
                 lighting = state.lightingMode.name,
                 milestoneIds = milestoneIdsNow,
                 moodAt = latestMood?.updatedAtMillis ?: 0L,
-                photoAt = latestPhoto?.updatedAtMillis ?: 0L
+                photoAt = latestPhoto?.updatedAtMillis ?: 0L,
+                picDropAt = latestPicDrop?.createdAtMillis ?: 0L,
+                drawGuessAt = latestDrawGuess?.updatedAtMillis ?: 0L
             )
             return
         }
@@ -139,6 +144,43 @@ object PartnerActionNotifier {
                     else -> "Shelf Frame"
                 }
                 CloseByNotifications.showRoomPhotoAlert(context, latestPhoto.authorName, slotLabel)
+            }
+        }
+
+        // 10. Partner posted a new Pic Drop
+        if (latestPicDrop != null && latestPicDrop.createdAtMillis > settings.lastSeenPicDropAt) {
+            prefs.markPicDropSeen(latestPicDrop.createdAtMillis)
+            if (latestPicDrop.authorRole != state.myRole) {
+                CloseByNotifications.showPicDropAlert(
+                    context,
+                    latestPicDrop.authorName.ifBlank { state.partner.name },
+                    latestPicDrop.type,
+                    latestPicDrop.text
+                )
+            }
+        }
+
+        // 11. Draw & Guess new round or result
+        if (latestDrawGuess != null && latestDrawGuess.updatedAtMillis > settings.lastSeenDrawGuessAt) {
+            prefs.markDrawGuessSeen(latestDrawGuess.updatedAtMillis)
+            if (latestDrawGuess.status == DrawGuessStatus.ACTIVE && latestDrawGuess.drawerRole != state.myRole) {
+                val drawer = latestDrawGuess.drawerName.ifBlank { state.partner.name }
+                CloseByNotifications.showDrawGuessAlert(
+                    context,
+                    "Draw & Guess • $drawer 🎨",
+                    "Can you guess what $drawer drew? You have 3 tries!"
+                )
+            } else if (latestDrawGuess.status != DrawGuessStatus.ACTIVE && latestDrawGuess.drawerRole == state.myRole) {
+                val outcome = if (latestDrawGuess.status == DrawGuessStatus.WON) {
+                    "${state.partner.name} guessed \"${latestDrawGuess.answer}\"! 🎉"
+                } else {
+                    "${state.partner.name} used all 3 guesses for \"${latestDrawGuess.answer}\"!"
+                }
+                CloseByNotifications.showDrawGuessAlert(
+                    context,
+                    "Draw & Guess Result!",
+                    outcome
+                )
             }
         }
     }

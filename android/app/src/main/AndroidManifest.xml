@@ -76,6 +76,32 @@
                 android:resource="@xml/widget_anniversary_info" />
         </receiver>
 
+        <!-- 1x1 Pic Drop Widget (resizable to 2x2) -->
+        <receiver
+            android:name=".widget.PicDropWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_pic_drop_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_pic_drop_info" />
+        </receiver>
+
+        <!-- 1x1 Days Together Widget -->
+        <receiver
+            android:name=".widget.DaysTogetherWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_days_together_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_days_together_info" />
+        </receiver>
+
     </application>
 
 </manifest>

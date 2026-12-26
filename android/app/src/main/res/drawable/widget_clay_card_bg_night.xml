@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Matte physical clay underside lip (Night Lamp) -->
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#28201A" />
+            <corners android:radius="26dp" />
+        </shape>
+    </item>
+    <!-- Raised warm espresso matte face -->
+    <item android:bottom="2.5dp">
+        <shape android:shape="rectangle">
+            <solid android:color="#352B25" />
+            <corners android:radius="26dp" />
+            <stroke
+                android:width="1.5dp"
+                android:color="#5A493E" />
+        </shape>
+    </item>
+</layer-list>

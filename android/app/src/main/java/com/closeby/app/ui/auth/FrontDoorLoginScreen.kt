@@ -4,12 +4,14 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -63,6 +66,7 @@ import com.closeby.app.ui.theme.ClayCard
 import com.closeby.app.ui.theme.ClayPill
 import com.closeby.app.ui.theme.ClayPrimaryButton
 import com.closeby.app.ui.theme.CloseByTheme
+import com.closeby.app.ui.theme.CloseByType
 import com.closeby.app.util.PairingCodeUtils
 
 /**
@@ -124,7 +128,7 @@ fun FrontDoorLoginScreen(
         } else {
             ClayFrontDoorDiorama(
                 isNight = isNight,
-                compactForPairing = state.isSignedInWithGoogle,
+                compactForPairing = false,
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -163,46 +167,81 @@ fun FrontDoorLoginScreen(
             if (!state.isSignedInWithGoogle) {
                 ClayCard(
                     stitched = true,
+                    showLip = true,
                     containerColor = colors.surface.copy(alpha = 0.96f),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 22.dp, vertical = 20.dp),
+                            .padding(horizontal = 22.dp, vertical = 22.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
                             text = "CloseBy",
                             color = colors.coral,
-                            fontSize = 30.sp,
-                            fontWeight = FontWeight.Black,
+                            style = CloseByType.display,
                             letterSpacing = (-0.5).sp
                         )
                         Text(
                             text = "Knock on your front door to step inside your cozy shared room.",
                             color = colors.subtext,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            textAlign = TextAlign.Center,
-                            lineHeight = 18.sp
+                            style = CloseByType.body,
+                            textAlign = TextAlign.Center
                         )
 
                         Spacer(modifier = Modifier.height(2.dp))
 
-                        ClayPrimaryButton(
-                            text = "Continue with Google",
-                            onClick = onSignInGoogle,
-                            modifier = Modifier.fillMaxWidth().height(50.dp)
-                        )
+                        // Sculpted matte Google Sign-In button with circular "G" emblem
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(52.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(colors.lip)
+                                .clickable(onClick = onSignInGoogle)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(bottom = 3.5.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(colors.surfaceAlt)
+                                    .border(BorderStroke(1.5.dp, colors.border), RoundedCornerShape(16.dp))
+                                    .padding(horizontal = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(24.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFFFFFBF5))
+                                        .border(BorderStroke(1.5.dp, colors.border), CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "G",
+                                        color = colors.coral,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Black
+                                    )
+                                }
+                                Text(
+                                    text = "Continue with Google",
+                                    color = colors.text,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
 
                         if (!feedback.isNullOrBlank()) {
                             Text(
                                 text = feedback,
                                 color = colors.coral,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
+                                style = CloseByType.captionBold,
                                 textAlign = TextAlign.Center
                             )
                         }
@@ -218,9 +257,11 @@ fun FrontDoorLoginScreen(
                     )
                 }
                 var codeInput by remember { mutableStateOf("") }
+                var joinMode by remember { mutableStateOf(false) }
 
                 ClayCard(
                     stitched = true,
+                    showLip = true,
                     containerColor = colors.surface.copy(alpha = 0.97f),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -228,7 +269,7 @@ fun FrontDoorLoginScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 18.dp, vertical = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(9.dp)
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -248,114 +289,149 @@ fun FrontDoorLoginScreen(
                                 Text(
                                     text = "Unlock Your Room",
                                     color = colors.text,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Black
+                                    style = CloseByType.title
                                 )
                             }
-                            Text(
-                                text = "Sign Out",
-                                color = colors.subtext,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
+                            Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .defaultMinSize(minHeight = 44.dp)
+                                    .clip(RoundedCornerShape(10.dp))
                                     .clickable(onClick = onSignOutGoogle)
-                                    .padding(horizontal = 8.dp, vertical = 6.dp)
-                            )
+                                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "Sign Out",
+                                    color = colors.subtext,
+                                    style = CloseByType.captionBold
+                                )
+                            }
                         }
 
-                        Text(
-                            text = "Signed in as ${state.userEmail ?: state.userDisplayName ?: "Google user"}",
-                            color = colors.subtext,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            PartnerRole.entries.forEach { role ->
-                                val active = role == myRole
-                                Surface(
-                                    onClick = {
-                                        myRole = role
-                                        onSaveProfile(role, myName.ifBlank { "You" })
-                                    },
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = if (active) colors.coral.copy(alpha = 0.16f) else colors.surfaceAlt,
-                                    border = BorderStroke(
-                                        2.dp,
-                                        if (active) colors.coral else colors.border
-                                    ),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        // Compact Avatar + Name Row
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(colors.surfaceAlt)
+                                    .border(BorderStroke(1.dp, colors.border), RoundedCornerShape(999.dp))
+                                    .padding(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                PartnerRole.entries.forEach { role ->
+                                    val active = role == myRole
+                                    Box(
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .clip(CircleShape)
+                                            .border(
+                                                BorderStroke(
+                                                    width = if (active) 2.5.dp else 0.dp,
+                                                    color = if (active) colors.coral else Color.Transparent
+                                                ),
+                                                CircleShape
+                                            )
+                                            .clickable {
+                                                myRole = role
+                                                onSaveProfile(role, myName.ifBlank { "You" })
+                                            },
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        ClayAvatarBadge(role = role, size = 30.dp)
-                                        Text(
-                                            text = if (role == PartnerRole.BOY) "Boy" else "Girl",
-                                            color = colors.text,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.ExtraBold
-                                        )
+                                        ClayAvatarBadge(role = role, size = 38.dp)
                                     }
                                 }
                             }
-                        }
 
-                        OutlinedTextField(
-                            value = myName,
-                            onValueChange = { myName = it },
-                            label = { Text("Your Name") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
-                            colors = fieldColors,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-
-                        ClayPrimaryButton(
-                            text = "Create Room & 6-Digit Code",
-                            onClick = {
-                                onSaveProfile(myRole, myName.ifBlank { "You" })
-                                onCreateCode()
-                            },
-                            containerColor = colors.sage,
-                            borderColor = colors.sageDeep,
-                            contentColor = sageTextColor,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
                             OutlinedTextField(
-                                value = codeInput,
-                                onValueChange = { codeInput = PairingCodeUtils.normalize(it) },
-                                placeholder = { Text("6-digit code") },
+                                value = myName,
+                                onValueChange = { myName = it },
+                                label = { Text("Your Name") },
                                 singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 shape = RoundedCornerShape(14.dp),
                                 colors = fieldColors,
                                 modifier = Modifier.weight(1f)
                             )
+                        }
+
+                        // 2-tab pill toggle: Start a Room | Join with Code
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(44.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(colors.surfaceAlt)
+                                .border(BorderStroke(1.dp, colors.border), RoundedCornerShape(999.dp))
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            listOf(false to "Start a Room", true to "Join with Code").forEach { (isJoin, label) ->
+                                val active = joinMode == isJoin
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxSize()
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(if (active) colors.coral else Color.Transparent)
+                                        .clickable { joinMode = isJoin },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = label,
+                                        color = if (active) Color(0xFFFFFBF5) else colors.subtext,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                            }
+                        }
+
+                        if (!joinMode) {
                             ClayPrimaryButton(
-                                text = "Join",
+                                text = "Generate 6-Digit Code",
                                 onClick = {
                                     onSaveProfile(myRole, myName.ifBlank { "You" })
-                                    onJoinCode(codeInput)
-                                }
+                                    onCreateCode()
+                                },
+                                containerColor = colors.sage,
+                                borderColor = colors.sageDeep,
+                                contentColor = sageTextColor,
+                                modifier = Modifier.fillMaxWidth()
                             )
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedTextField(
+                                    value = codeInput,
+                                    onValueChange = { codeInput = PairingCodeUtils.normalize(it) },
+                                    placeholder = { Text("123456") },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = fieldColors,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                ClayPrimaryButton(
+                                    text = "Join",
+                                    onClick = {
+                                        onSaveProfile(myRole, myName.ifBlank { "You" })
+                                        onJoinCode(codeInput)
+                                    }
+                                )
+                            }
                         }
 
                         if (!feedback.isNullOrBlank()) {
                             Text(
                                 text = feedback,
                                 color = colors.coral,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
+                                style = CloseByType.captionBold,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -411,7 +487,7 @@ private fun ClayFrontDoorDiorama(
         val doorH = h * (if (compactForPairing) 0.30f else 0.38f)
         val u = doorW / 180f // Proportional chunky clay unit across all screen DPIs!
         val doorLeft = (w - doorW) / 2f
-        val doorTopY = h * (if (compactForPairing) 0.125f else 0.17f)
+        val doorTopY = h * (if (compactForPairing) 0.125f else 0.14f)
         val archRadius = doorW * 0.50f
         val floorY = doorTopY + doorH
 

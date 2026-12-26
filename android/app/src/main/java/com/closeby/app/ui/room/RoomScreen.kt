@@ -3,7 +3,12 @@ package com.closeby.app.ui.room
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -13,6 +18,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -22,9 +28,11 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -68,6 +76,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.closeby.app.BuildConfig
 import com.closeby.app.R
 import com.closeby.app.data.model.BusyActivity
 import com.closeby.app.data.model.CoupleRoomState
@@ -81,6 +90,7 @@ import com.closeby.app.ui.theme.ClayAvatarBadge
 import com.closeby.app.ui.theme.ClayFloatingNote
 import com.closeby.app.ui.theme.ClayPill
 import com.closeby.app.ui.theme.CloseByTheme
+import com.closeby.app.ui.theme.CloseByType
 import com.closeby.app.ui.theme.HeartbeatLine
 import com.closeby.app.util.DateUtils
 import com.closeby.app.util.GeoUtils
@@ -101,6 +111,8 @@ fun RoomScreen(
     onOpenCalendar: () -> Unit,
     onOpenPolaroids: () -> Unit,
     onOpenShelfFrame: () -> Unit,
+    onOpenPicDrop: () -> Unit,
+    hasUnreadPicDrop: Boolean,
     onOpenLatteArtPhoto: () -> Unit,
     onOpenLatteArtNote: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -108,6 +120,7 @@ fun RoomScreen(
     onReaction: (ReactionType, PartnerRole) -> Unit,
     onSetMyStatus: (Boolean, BusyActivity) -> Unit,
     onTapCat: () -> Unit,
+    onSwitchDemoPov: () -> Unit,
     onComingSoon: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -218,9 +231,7 @@ fun RoomScreen(
 
                 // Shelf Picture Frame beside camera — pixel-aligned inner photo window + Night Mode shading
                 val shelfPhoto = state.roomPhotos[PhotoSlot.SHELF_FRAME.id]
-                val shelfBmp = remember(shelfPhoto?.imageBase64) {
-                    shelfPhoto?.imageBase64?.let { decodeRoomPhotoBitmap(it) }
-                }
+                val shelfBmp = rememberDecodedBase64Bitmap(shelfPhoto?.imageBase64 ?: "", targetSizePx = 160)
                 if (shelfBmp != null) {
                     Box(
                         modifier = Modifier
@@ -252,6 +263,66 @@ fun RoomScreen(
                         ) { onOpenShelfFrame() }
                 )
 
+                // Retro Camera beside Shelf Picture Frame -> Opens Pic Drop!
+                Box(
+                    modifier = Modifier
+                        .offset(x = roomWidth * 0.092f, y = roomHeight * 0.215f)
+                        .size(width = roomWidth * 0.040f, height = roomHeight * 0.080f)
+                        .zIndex(3f)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { onOpenPicDrop() }
+                ) {
+                    if (hasUnreadPicDrop) {
+                        val pulse = rememberInfiniteTransition(label = "picDropUnread")
+                        val haloScale by pulse.animateFloat(
+                            initialValue = 1f,
+                            targetValue = 1.45f,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(durationMillis = 1800, easing = LinearEasing),
+                                repeatMode = RepeatMode.Restart
+                            ),
+                            label = "picDropHaloScale"
+                        )
+                        val haloAlpha by pulse.animateFloat(
+                            initialValue = 0.55f,
+                            targetValue = 0.05f,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(durationMillis = 1800, easing = LinearEasing),
+                                repeatMode = RepeatMode.Restart
+                            ),
+                            label = "picDropHaloAlpha"
+                        )
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .offset(x = (-2).dp, y = 2.dp)
+                                .size(10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .graphicsLayer {
+                                        scaleX = haloScale
+                                        scaleY = haloScale
+                                        alpha = haloAlpha
+                                    }
+                                    .clip(CircleShape)
+                                    .background(colors.coral)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.coral)
+                                    .border(1.5.dp, Color(0xFFFFFBF5), CircleShape)
+                            )
+                        }
+                    }
+                }
+
                 // Wall Calendar (Phase 2 — Mood & Photo Journal!)
                 Box(
                     modifier = Modifier
@@ -264,15 +335,18 @@ fun RoomScreen(
                 )
 
                 // 3 Replaceable Polaroids — pixel-aligned inner photo windows + Night Mode shading
-                val p1 = remember(state.roomPhotos[PhotoSlot.POLAROID_1.id]?.imageBase64) {
-                    state.roomPhotos[PhotoSlot.POLAROID_1.id]?.imageBase64?.let { decodeRoomPhotoBitmap(it) }
-                }
-                val p2 = remember(state.roomPhotos[PhotoSlot.POLAROID_2.id]?.imageBase64) {
-                    state.roomPhotos[PhotoSlot.POLAROID_2.id]?.imageBase64?.let { decodeRoomPhotoBitmap(it) }
-                }
-                val p3 = remember(state.roomPhotos[PhotoSlot.POLAROID_3.id]?.imageBase64) {
-                    state.roomPhotos[PhotoSlot.POLAROID_3.id]?.imageBase64?.let { decodeRoomPhotoBitmap(it) }
-                }
+                val p1 = rememberDecodedBase64Bitmap(
+                    state.roomPhotos[PhotoSlot.POLAROID_1.id]?.imageBase64 ?: "",
+                    targetSizePx = 160
+                )
+                val p2 = rememberDecodedBase64Bitmap(
+                    state.roomPhotos[PhotoSlot.POLAROID_2.id]?.imageBase64 ?: "",
+                    targetSizePx = 160
+                )
+                val p3 = rememberDecodedBase64Bitmap(
+                    state.roomPhotos[PhotoSlot.POLAROID_3.id]?.imageBase64 ?: "",
+                    targetSizePx = 160
+                )
                 val polaroidSlots = listOf(
                     Triple(p1, 0.3085f to 0.2635f, (0.0320f to 0.0600f) to -1.8f),
                     Triple(p2, 0.3540f to 0.2715f, (0.0325f to 0.0600f) to 1.6f),
@@ -512,10 +586,11 @@ fun RoomScreen(
 
             ClayPill(
                 stitched = true,
+                showLip = true,
                 onClick = onOpenMilestones
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -525,32 +600,22 @@ fun RoomScreen(
                             Text(
                                 text = daysTogether.toString(),
                                 color = colors.coral,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Black,
-                                lineHeight = 16.sp
+                                style = CloseByType.metric
                             )
                             Spacer(modifier = Modifier.width(3.dp))
                             Text(
-                                text = "days",
-                                color = colors.text,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            HeartbeatLine(
-                                modifier = Modifier.width(34.dp).height(10.dp),
-                                color = colors.coral
-                            )
-                            Spacer(modifier = Modifier.width(3.dp))
-                            Text(
-                                text = "TOGETHER",
+                                text = "DAYS",
                                 color = colors.subtext,
-                                fontSize = 7.sp,
+                                fontSize = 10.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = 0.8.sp
+                                letterSpacing = 0.6.sp,
+                                modifier = Modifier.padding(bottom = 2.dp)
                             )
                         }
+                        HeartbeatLine(
+                            modifier = Modifier.width(40.dp).height(10.dp),
+                            color = colors.coral
+                        )
                     }
                     ClayAvatarBadge(role = PartnerRole.GIRL, size = 30.dp)
                 }
@@ -601,6 +666,31 @@ fun RoomScreen(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                 )
+            }
+        }
+
+        // Demo-only quick POV switcher pill (stripped completely in prod builds where ENABLE_DEMO_MODE == false)
+        if (BuildConfig.ENABLE_DEMO_MODE && state.isDemoMode) {
+            val roleLabel = if (state.myRole == PartnerRole.BOY) "Boy" else "Girl"
+            ClayPill(
+                onClick = onSwitchDemoPov,
+                containerColor = colors.butter,
+                borderColor = colors.butterDeep,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .navigationBarsPadding()
+                    .padding(start = 14.dp, bottom = 100.dp)
+                    .defaultMinSize(minHeight = 44.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "POV: $roleLabel ⇄",
+                        color = Color(0xFF4A3928),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                    )
+                }
             }
         }
     }
@@ -719,21 +809,38 @@ private fun CharacterHotspot(
             }
             Surface(
                 shape = RoundedCornerShape(999.dp),
-                color = colors.surface.copy(alpha = 0.90f),
-                border = BorderStroke(1.2.dp, if (isFree) colors.sage else colors.coral),
+                color = colors.surface.copy(alpha = 0.94f),
+                border = BorderStroke(1.dp, colors.border),
                 shadowElevation = 2.dp,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .offset(y = 6.dp)
             ) {
-                Text(
-                    text = statusText,
-                    color = colors.text,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(
+                                when {
+                                    isFree && colors.isNight -> colors.sage
+                                    isFree -> colors.sageDeep
+                                    else -> colors.coral
+                                }
+                            )
+                    )
+                    Text(
+                        text = statusText,
+                        color = colors.text,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1
+                    )
+                }
             }
         }
     }
@@ -805,10 +912,10 @@ private fun CatHotspot(
                 Text(
                     text = purrLines[tapCount % purrLines.size],
                     color = Color(0xFF4A3928),
-                    fontSize = 9.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.ExtraBold,
                     maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                 )
             }
         }
@@ -825,19 +932,23 @@ private fun MiniChip(
     Surface(
         shape = RoundedCornerShape(999.dp),
         color = bg,
-        modifier = Modifier.clickable(
-            interactionSource = remember { MutableInteractionSource() },
-            indication = null,
-            onClick = onClick
-        )
+        modifier = Modifier
+            .defaultMinSize(minHeight = 44.dp)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick
+            )
     ) {
-        Text(
-            text = label,
-            color = fg,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.ExtraBold,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-        )
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = label,
+                color = fg,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+            )
+        }
     }
 }
