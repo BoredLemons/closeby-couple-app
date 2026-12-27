@@ -63,6 +63,8 @@ import com.closeby.app.data.model.AppTab
 import com.closeby.app.data.model.CoupleRoomState
 import com.closeby.app.data.model.PartnerRole
 import com.closeby.app.ui.auth.FrontDoorLoginScreen
+import com.closeby.app.ui.chat.ChatDrawerOverlay
+import com.closeby.app.ui.chat.ChatPullTab
 import com.closeby.app.ui.location.LocationScreen
 import com.closeby.app.ui.permissions.PermissionsSetupDialog
 import com.closeby.app.ui.room.LatteArtCommentDialog
@@ -111,6 +113,8 @@ fun MainScreen(viewModel: MainViewModel) {
     val olderMoods by viewModel.olderMoods.collectAsStateWithLifecycle()
     val isLoadingOlderMoods by viewModel.isLoadingOlderMoods.collectAsStateWithLifecycle()
     val hasMoreOlderMoods by viewModel.hasMoreOlderMoods.collectAsStateWithLifecycle()
+    val chatState by viewModel.chatState.collectAsStateWithLifecycle()
+    val isChatDrawerOpen by viewModel.isChatDrawerOpen.collectAsStateWithLifecycle()
 
     LaunchedEffect(state) {
         viewModel.onForegroundRoomState(state)
@@ -219,6 +223,15 @@ fun MainScreen(viewModel: MainViewModel) {
                     .padding(bottom = 14.dp)
             )
 
+            // Tap-only right-edge pull-tab for Private E2EE Chat across all 3 tabs
+            if (!isChatDrawerOpen) {
+                ChatPullTab(
+                    unreadCount = chatState.unreadCount,
+                    onClick = viewModel::openChatDrawer,
+                    modifier = Modifier.align(Alignment.CenterEnd)
+                )
+            }
+
             // Cozy Toast Pill positioned near top so it never overlaps Location card or nav bar
             AnimatedVisibility(
                 visible = toast != null,
@@ -297,7 +310,8 @@ fun MainScreen(viewModel: MainViewModel) {
                     onPostPhoto = viewModel::postPicDropPhoto,
                     onPostSketch = viewModel::postPicDropSketch,
                     onPostNote = viewModel::postPicDropNote,
-                    onDeleteDrop = viewModel::deletePicDrop
+                    onDeleteDrop = viewModel::deletePicDrop,
+                    onSetCurrentDrop = viewModel::setCurrentPicDrop
                 )
             }
 
@@ -395,6 +409,24 @@ fun MainScreen(viewModel: MainViewModel) {
                     }
                 )
             }
+
+            // Full-width slide-in Private E2EE Chat Drawer
+            ChatDrawerOverlay(
+                visible = isChatDrawerOpen,
+                roomState = state,
+                chatState = chatState,
+                onDismiss = viewModel::closeChatDrawer,
+                onSendText = viewModel::sendChatText,
+                onSelectPendingPhoto = viewModel::setChatPendingPhoto,
+                onSendPhoto = viewModel::sendChatPhoto,
+                onDriveAuthResult = viewModel::onChatDriveAuthResult,
+                onClearDriveConsentIntent = viewModel::clearChatDriveConsentIntent,
+                onClearError = viewModel::clearChatError,
+                onToggleReaction = viewModel::toggleChatReaction,
+                onDeleteForMe = viewModel::deleteChatMessageForMe,
+                onRetryMessage = viewModel::retryChatMessage,
+                onSavePhotoToGallery = viewModel::saveChatPhotoToGallery
+            )
         }
     }
 }

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+    <!-- Clay lip -->
+    <path
+        android:fillColor="#CDB9A3"
+        android:pathData="M24,6 H96 A20,20 0 0,1 116,26 V96 A20,20 0 0,1 96,116 H24 A20,20 0 0,1 4,96 V26 A20,20 0 0,1 24,6 Z" />
+    <!-- Cream clay face -->
+    <path
+        android:fillColor="#FFFBF5"
+        android:strokeWidth="2"
+        android:strokeColor="#DFD0BE"
+        android:pathData="M24,4 H96 A20,20 0 0,1 116,24 V90 A20,20 0 0,1 96,110 H24 A20,20 0 0,1 4,90 V24 A20,20 0 0,1 24,4 Z" />
+    <!-- Sculpted coral heart -->
+    <path
+        android:fillColor="#D97A64"
+        android:pathData="M60,56 C60,56 41,44 41,32 C41,25 46,20 52.5,20 C56,20 58.5,22 60,24.5 C61.5,22 64,20 67.5,20 C74,20 79,25 79,32 C79,44 60,56 60,56 Z" />
+    <!-- Bold espresso count bar -->
+    <path
+        android:fillColor="#46372E"
+        android:pathData="M34,66 H86 A5,5 0 0,1 91,71 A5,5 0 0,1 86,76 H34 A5,5 0 0,1 29,71 A5,5 0 0,1 34,66 Z" />
+    <!-- Sub-label bar -->
+    <path
+        android:fillColor="#857266"
+        android:pathData="M45,84 H75 A3,3 0 0,1 78,87 A3,3 0 0,1 75,90 H45 A3,3 0 0,1 42,87 A3,3 0 0,1 45,84 Z" />
+</vector>

@@ -40,5 +40,6 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_OPEN_MODAL = "extra_open_modal"
         const val MODAL_PIC_DROP = "pic_drop"
         const val MODAL_DRAW_GUESS = "draw_guess"
+        const val MODAL_CHAT = "chat"
     }
 }

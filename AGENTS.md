@@ -18,7 +18,7 @@
    - Guard widget bitmap writes and map tile fetches with `GlanceAppWidgetManager` placement checks; pass compact `RGB_565` bitmaps over `RemoteViews` Binder IPC.
 5. **Design & Budget Guardrails:**
    - **Aesthetic:** Warm & Cozy matte felt-and-clay 3D miniature style + Warm Lamp Night Mode. Zero gloss, no Catppuccin, no neon/cyberpunk accents.
-   - **Scope:** Private E2E encrypted messaging is planned in `PLAN.md` (pending `/grill-me`); still no store/virtual currency/task clutter. Keep the Room top bar strictly to `Lighting | Days | Settings`.
+   - **Scope:** Private E2E encrypted messaging is live in `v2.2.0` (tap-only side drawer); still no store/virtual currency/task clutter. Keep the Room top bar strictly to `Lighting | Days | Settings`.
    - **Budget:** `$0/month` free tier (Firebase Spark Base64 images under 1 MiB doc limit, GitHub Releases for APKs, Firebase Hosting for `version.json`, OpenFreeMap/OSM for maps). No Cloud Storage or paid APIs (do NOT use CartoDB basemaps that require an API key).
    - **Communication:** Keep user replies short and concise unless asked for detail.
 6. **Production & Deployment Safety:**
@@ -43,12 +43,12 @@
 
 - **Tooling:** AGP `8.7.3`, Kotlin `2.0.21` (Compose plugin), Google Services `4.4.2`, JDK 17 (`C:\Users\Serenio\.jdks\corretto-17.0.4.1`).
 - **App ID / SDK:** `boredlemon.couple_app`, `namespace = "com.closeby.app"`, `minSdk = 26`, `compileSdk = 35`, `targetSdk = 35`, ABIs `arm64-v8a`, `armeabi-v7a`.
-- **Current Version:** `versionCode = 7`, `versionName = "2.1.0"`.
+- **Current Version:** `versionCode = 8`, `versionName = "2.2.0"`.
 - **BuildConfig Flags (`android/app/build.gradle.kts`):**
   - `HAS_FIREBASE_CONFIG`: `true` iff `android/app/google-services.json` exists.
   - `ENABLE_DEMO_MODE`: defaults `true` in debug, forced `false` in `release` and OTA builds (`-PenableDemoMode=false`). Gates Demo Mode toggle and the **Demo POV switcher** (`Boy ⇄ Girl`).
   - `UPDATE_MANIFEST_URL`: `https://boredlemon-couple-app.web.app/updates/version.json`.
-- **Dependencies:** Compose BOM `2024.12.01`, Glance `1.1.1`, MapLibre Android SDK `11.6.1` (OpenFreeMap Liberty style, zero API key), Play Services Location `21.3.0`, Firebase BOM `33.7.0` (`firestore`, `auth`, `messaging`), Credentials `1.3.0` + `googleid:1.1.1`, WorkManager `2.10.0`, DataStore Preferences `1.1.1`, Coroutines `1.9.0`, JUnit `4.13.2`.
+- **Dependencies:** Compose BOM `2024.12.01`, Glance `1.1.1`, MapLibre Android SDK `11.6.1` (OpenFreeMap Liberty style, zero API key), Play Services Location `21.3.0`, Play Services Auth `21.3.0` (Drive `drive.file` `AuthorizationClient`), Firebase BOM `33.7.0` (`firestore`, `auth`, `messaging`), Credentials `1.3.0` + `googleid:1.1.1`, WorkManager `2.10.0`, DataStore Preferences `1.1.1`, Coroutines `1.9.0`, JUnit `4.13.2`.
 
 ---
 
@@ -57,19 +57,21 @@
 | Package / File | Responsibility |
 | --- | --- |
 | `CloseByApp.kt` | `Application` bootstrap: FirebaseApp init (if configured), notification channels, periodic `SyncWorker` scheduling (NO eager MapLibre init). |
-| `MainActivity.kt` | Single-activity (`singleTop`) Compose host routing `EXTRA_START_TAB` (`location`/`room`/`us`) and `EXTRA_OPEN_MODAL` (`pic_drop`). |
+| `MainActivity.kt` | Single-activity (`singleTop`) Compose host routing `EXTRA_START_TAB` (`location`/`room`/`us`) and `EXTRA_OPEN_MODAL` (`pic_drop`/`draw_guess`/`chat`). |
 | `data/auth/GoogleAuthHelper.kt` | Credential Manager Google Sign-In + FirebaseAuth credential exchange & sign-out. |
+| `data/chat/` | `ChatModels.kt`, `ChatCryptoManager.kt` (API 26+ Keystore-wrapped ECDH P-256 + HKDF-SHA256 + AES-256-GCM + 24-digit safety code), `ChatDatabaseHelper.kt` (local SQLite `closeby_chat.db` excluded from Cloud Backup), `DrivePhotoRelay.kt` (ephemeral Google Drive `drive.file` uncompressed `.enc` relay up to 25 MB, permanent delete on ACK, Save to Gallery), `ChatRepository.kt` (lifecycle-scoped `chatRelay`/`chatSignals` listeners, background sync hook, Demo POV offline chat, Delete for me only). |
 | `data/local/CloseByPreferences.kt` | Preferences DataStore (`closeby_preferences`): settings, notification watermarks, Demo Mode state + `switchDemoPov()`, telemetry upload cache, `WidgetSnapshot`. |
 | `data/location/TelemetryCollector.kt` | Battery state (`ACTION_BATTERY_CHANGED`) + bounded `FusedLocationProviderClient` GPS lookup (`CancellationTokenSource` + 8s timeout). |
 | `data/model/Models.kt` | Shared enums (`LightingMode`, `PartnerRole`, `BusyActivity`, `ReactionType`, `MoodType`, `PhotoSlot`, `PicDropType`, `PicDropCardColor`, `DrawGuessCategory`, `DrawGuessStatus`, `AlbumReactionType`, `AppTab`) & state models (`CoupleRoomState` with `isLoaded`, `PicDrop`, `DrawGuessRound`, `AlbumReaction`, etc.). |
 | `data/repo/CoupleRepository.kt` | `CloseByRepository`: switches between Firestore real-time listeners and Demo DataStore; pairing, telemetry throttling, CRUD for all subcollections, Base64 compression, lightweight `fetchBackgroundSyncSnapshot()`, and guarded `syncWidgetSnapshot()`. |
 | `data/update/AppUpdater.kt` | Zero-cost OTA updater reading `version.json` and installing APK via `FileProvider`. |
 | `notifications/CloseByNotifications.kt` | 6 channels, 14 unique notification IDs (`1001..1014`). |
-| `notifications/PartnerActionNotifier.kt` | Shared state-diff notifier for foreground (`MainViewModel.onForegroundRoomState`) & background (`SyncWorker`); seeds baseline silently on first loaded state to prevent startup spam. |
+| `notifications/PartnerActionNotifier.kt` | Mutex-serialized state-diff notifier for foreground (`MainViewModel.onForegroundRoomState`) & background (`SyncWorker`); seeds baseline silently on first loaded state, requires loaded `members` and suppresses foreground status/lighting spam. |
 | `notifications/CloseByMessagingService.kt` | FCM handler for `low_battery`, `milestone`, and reaction pushes; triggers immediate `SyncWorker`. |
 | `ui/MainScreen.kt` | Lifecycle-aware root scaffold (`collectAsStateWithLifecycle`), auth gate, tab bar, modals, OTA update dialog. |
 | `ui/MainViewModel.kt` | Exposes `roomState` (`WhileSubscribed(5_000)`), foreground diff/live-widget handler `onForegroundRoomState()`, `switchDemoPov()`, modal & reaction actions. |
 | `ui/auth/FrontDoorLoginScreen.kt` | Front-door diorama login + 6-digit pairing gate. |
+| `ui/chat/ChatDrawerOverlay.kt` | Tap-only right-edge `ChatPullTab` across all 3 tabs + full-width slide-in matte clay chat drawer (E2EE safety code modal, replies, uncompressed HD photo send/lightbox + Save to Gallery, Slack-style reaction chips, Delete for me only). |
 | `ui/location/LocationScreen.kt` | Lazy MapLibre initialization + live OpenFreeMap Liberty map, teardrop pins, distance, battery, refresh. |
 | `ui/permissions/PermissionsSetupDialog.kt` | Guided location, background location, notifications, and battery optimization prompt. |
 | `ui/room/` | `RoomScreen.kt` (scrollable diorama, hotspots, Retro Camera Pic Drop w/ breathing unread halo, Demo POV pill, `11sp` status pills & `44dp` popover chips), `RoomSceneEngine.kt`, `BitmapCache.kt` (async downsampled LRU cache), `ClaySketchStudio.kt` (shared 1:1 canvas, 12 preset colors + eraser + custom HSV color picker + pixel eyedropper), `ClayImageCropDialog.kt` (`chrome` tool chips), `LatteArtDialog.kt` (async cached decode, concise non-truncating buttons, clear photo confirm), `MoodCalendarDialog.kt` (`44dp` nav/close, coral photo pip, async cached thumbnails), `PicDropDialog.kt` (Photo/Sketch w/ `ClaySketchStudio`/Note, pinned bottom CTA, `FlowRow` empty state, `weight(1f)` swatches, `LazyRow` history), `RoomPhotosDialog.kt` (3-slot Polaroid thumbnail flipper, async cached decode, clear photo confirm). |
@@ -86,8 +88,8 @@
 Default deny catch-all. Private couple data requires `request.auth.uid in couples/{coupleId}.memberUids` (1–2 distinct UIDs):
 - `users/{uid}` — Owner read/write: `coupleId`, `activePairingCode`, `role`, `updatedAtMillis`.
 - `pairings/{code}` — 6-digit code (`get` only, `list: false`): `coupleId`, `hostUid`, `createdAtMillis`.
-- `couples/{coupleId}` — Shared room (`memberUids`, `relationshipStartEpochDay`, `createdAtMillis`, `fridgeNote`, optional `lightingMode`).
-  - `members/{uid}` — Owner merge-write telemetry & status (`role`, `name`, `isFree`, `busyActivity`, `statusText`, `latitude`, `longitude`, `batteryLevel`, `isCharging`, `lastUpdatedMillis`).
+- `couples/{coupleId}` — Shared room (`memberUids`, `relationshipStartEpochDay`, `createdAtMillis`, `fridgeNote`, optional `lightingMode`, optional `currentPicDropId`).
+  - `members/{uid}` — Owner merge-write telemetry, status & optional E2EE public key (`role`, `name`, `isFree`, `busyActivity`, `statusText`, `latitude`, `longitude`, `batteryLevel`, `isCharging`, `lastUpdatedMillis`, optional `chatPublicKey`, `chatKeyId`, `chatKeyUpdatedAtMillis`).
   - `milestones/{milestoneId}` — Member CRUD (`title`, `targetEpochDay`, `icon`).
   - `events/{eventId}` — Append-only (`type`, `fromUid`, `fromName`, `fromRole`, `toRole`, `message`, `createdAtMillis`).
   - `latteArt/latest` — Single overwriteable doc (no delete; `imageBase64 <= 400k`).
@@ -96,6 +98,8 @@ Default deny catch-all. Private couple data requires `request.auth.uid in couple
   - `picDrops/{dropId}` — Append-only create (`authorUid == auth.uid`), no update, **owner-only delete** (`type`: `PHOTO|SKETCH|NOTE`, `imageBase64 <= 260k`, `text <= 140`, `cardColor`: `BUTTER_CREAM|BLUSH_CORAL|SAGE_MIST|WARM_COCOA`, `authorUid`, `authorName`, `authorRole`, `createdAtMillis`).
   - `drawGuess/{roundId}` — Drawer create (`ACTIVE`, 0 guesses), **guesser-only update** while `ACTIVE` (`guesses`, `status`, `updatedAtMillis` only; max 3 guesses), drawer delete when `ACTIVE` or **either member delete when finished** (`category`, `answer <= 60`, `hints <= 2`, `imageBase64 <= 260k`, `status`: `ACTIVE|WON|LOST`).
   - `albumReactions/{reactionId}` — Member read; owner create/update/delete (`uid == auth.uid`, immutable `itemId <= 120`, `authorName <= 60`, `authorRole`, `heart: bool`, `laugh: bool`, `updatedAtMillis`). Listener limited to recent 200.
+  - `chatRelay/{msgId}` — Ephemeral E2EE message relay (`senderUid == auth.uid`, `type`: `TEXT|PHOTO`, `ciphertextB64 <= 32k`, `ivB64 <= 64`, `senderKeyId`/`recipientKeyId <= 32`, `status`: `SENT|DELIVERED|READ` recipient-only monotonic update, member delete after ACK).
+  - `chatSignals/{signalId}` — Ephemeral `READ`/`REACTION` signals (no update, member delete after processing).
 
 ---
 
@@ -104,7 +108,7 @@ Default deny catch-all. Private couple data requires `request.auth.uid in couple
 | Widget | Default Size | `updatePeriodMillis` | Tap Target & Behavior |
 | --- | --- | --- | --- |
 | `DistanceBatteryWidget` | 4×2 (resizable) | `0` (pushed via `SyncWorker`/app) | Opens `Location` tab; refresh icon (`44dp`) triggers `SyncWorker.enqueueImmediateSync()`. Background uses OpenFreeMap Liberty snapshot (`MapSnapshotter` with OSM fallback) under soft Day/Night clay scrim. Clean header (partner Free/Busy badge left, time + refresh right), cream-ringed avatars, `13sp` distance pill & battery bar (Night Lamp parity). |
-| `PicDropWidget` | 1×1 (resizable to 2×2+) | `0` (pushed via `SyncWorker`/live app) | Framed inside a matte clay-lip card border (`6dp`/`8dp` bottom lip padding). **Sketches** use `ContentScale.Fit` on warm cream so they resize without clipping; **Photos** use `Crop`; **Notes** use sticky card color. Opens `Room` + `pic_drop` modal. |
+| `PicDropWidget` | 1×1 (resizable to 2×2+) | `0` (pushed via `SyncWorker`/live app/manual refresh) | Framed inside a matte clay-lip card border (`6dp`/`8dp` bottom lip padding) with a top-end GPS-free `RefreshPicDropAction` button. Shows pinned `currentPicDrop` (latest by default). **Sketches** use `ContentScale.Fit` on warm cream so they resize without clipping; **Photos** use `Crop`; **Notes** use sticky card color. Opens `Room` + `pic_drop` modal. |
 | `AnniversaryWidget` | 1×1 (resizable) | `21600000` (6h) | Compact icon + coral days-left count + 1-line `10sp` title on unified clay-lip card (Night Lamp parity). Opens `Us` tab. |
 | `DaysTogetherWidget` | 1×1 (resizable) | `21600000` (6h) | Compact coral heart + bold days-together count + `10sp` `DAYS` label on unified clay-lip card (Night Lamp parity). Opens `Us` tab. |
 
@@ -118,6 +122,7 @@ Default deny catch-all. Private couple data requires `request.auth.uid in couple
 - `alerts_room_updates` (DEFAULT): `1005` Fridge Note, `1006` Latte Photo, `1007` Café Comment, `1008` Partner Status, `1009` Lighting (5s local suppress), `1011` Mood, `1012` Room Photo -> `ROOM`
 - `alerts_pic_drop` (DEFAULT): `1013` Pic Drop -> `ROOM` + `MODAL_PIC_DROP`
 - `alerts_games` (DEFAULT): `1014` Draw & Guess -> `US` + `MODAL_DRAW_GUESS`
+- `alerts_chat` (HIGH, `VISIBILITY_PRIVATE`, **no previews**): `1015` Private Chat (`"New message from <partner>"`) -> `ROOM` + `MODAL_CHAT`
 
 ---
 

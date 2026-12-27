@@ -37,6 +37,7 @@ rules_version = '2';
 //       - authorRole: string (required, 'BOY' | 'GIRL')
 //       - updatedAtMillis: int (required, >= 0)
 //   - lightingMode: string (optional, 'DAY' | 'NIGHT') — synced day/night lighting mode
+//   - currentPicDropId: string (optional, <= 128 chars) — pinned Pic Drop ID for home widget
 //
 // Subcollection: couples/{coupleId}/members
 // Document ID: {uid} — Firebase Auth UID of the member
@@ -51,6 +52,9 @@ rules_version = '2';
 //   - batteryLevel: int (optional on merge-create, 0..100)
 //   - isCharging: bool (optional on merge-create)
 //   - lastUpdatedMillis: int (optional on merge-create, >= 0)
+//   - chatPublicKey: string (optional, <= 256 chars) — E2EE public key
+//   - chatKeyId: string (optional, <= 32 chars) — E2EE key identifier
+//   - chatKeyUpdatedAtMillis: int (optional, >= 0) — epoch millis of key update
 //
 // Subcollection: couples/{coupleId}/milestones
 // Document ID: {milestoneId}
@@ -143,6 +147,30 @@ rules_version = '2';
 //   - heart: bool (required)
 //   - laugh: bool (required)
 //   - updatedAtMillis: int (required, >= 0)
+//
+// Subcollection: couples/{coupleId}/chatRelay
+// Document ID: {msgId} (ephemeral E2EE message relay; recipient updates status, either member deletes to purge)
+// Fields:
+//   - senderUid: string (required, == request.auth.uid on create, 1..128 chars, immutable)
+//   - senderRole: string (required, 'BOY' | 'GIRL', immutable)
+//   - type: string (required, 'TEXT' | 'PHOTO', immutable)
+//   - ciphertextB64: string (required, 1..32000 chars, immutable)
+//   - ivB64: string (required, 1..64 chars, immutable)
+//   - senderKeyId: string (required, <= 32 chars, immutable)
+//   - recipientKeyId: string (required, <= 32 chars, immutable)
+//   - status: string (required, 'SENT' | 'DELIVERED' | 'READ'; 'SENT' on create, recipient updates to 'DELIVERED' | 'READ')
+//   - createdAtMillis: int (required, >= 0, immutable)
+//   - updatedAtMillis: int (required, >= 0; non-decreasing on update)
+//
+// Subcollection: couples/{coupleId}/chatSignals
+// Document ID: {signalId} (ephemeral E2EE read/reaction signal; append-only, update disabled, either member deletes to purge)
+// Fields:
+//   - senderUid: string (required, == request.auth.uid, 1..128 chars)
+//   - targetMsgId: string (required, 1..128 chars)
+//   - type: string (required, 'READ' | 'REACTION')
+//   - emoji: string (required, <= 16 chars)
+//   - active: bool (required)
+//   - createdAtMillis: int (required, >= 0)
 //
 // ===============================================================
 
@@ -269,13 +297,15 @@ service cloud.firestore {
           'relationshipStartEpochDay',
           'createdAtMillis',
           'fridgeNote',
-          'lightingMode'
+          'lightingMode',
+          'currentPicDropId'
         ]) &&
         isValidMemberUids(data.memberUids) &&
         data.relationshipStartEpochDay is int &&
         isValidEpochMillis(data.createdAtMillis) &&
         isValidFridgeNote(data.fridgeNote) &&
-        (!('lightingMode' in data) || isValidLightingMode(data.lightingMode));
+        (!('lightingMode' in data) || isValidLightingMode(data.lightingMode)) &&
+        (!('currentPicDropId' in data) || (data.currentPicDropId is string && data.currentPicDropId.size() <= 128));
     }
 
     // Supports partial writes from SetOptions.merge() while rejecting
@@ -293,7 +323,10 @@ service cloud.firestore {
           'longitude',
           'batteryLevel',
           'isCharging',
-          'lastUpdatedMillis'
+          'lastUpdatedMillis',
+          'chatPublicKey',
+          'chatKeyId',
+          'chatKeyUpdatedAtMillis'
         ]) &&
         (!('role' in data) || isValidRole(data.role)) &&
         (!('name' in data) || (data.name is string && data.name.size() >= 1 && data.name.size() <= 60)) &&
@@ -304,7 +337,10 @@ service cloud.firestore {
         (!('longitude' in data) || (data.longitude is number && data.longitude >= -180 && data.longitude <= 180)) &&
         (!('batteryLevel' in data) || (data.batteryLevel is int && data.batteryLevel >= 0 && data.batteryLevel <= 100)) &&
         (!('isCharging' in data) || data.isCharging is bool) &&
-        (!('lastUpdatedMillis' in data) || isValidEpochMillis(data.lastUpdatedMillis));
+        (!('lastUpdatedMillis' in data) || isValidEpochMillis(data.lastUpdatedMillis)) &&
+        (!('chatPublicKey' in data) || (data.chatPublicKey is string && data.chatPublicKey.size() <= 256)) &&
+        (!('chatKeyId' in data) || (data.chatKeyId is string && data.chatKeyId.size() <= 32)) &&
+        (!('chatKeyUpdatedAtMillis' in data) || isValidEpochMillis(data.chatKeyUpdatedAtMillis));
     }
 
     function isValidMilestone(data) {
@@ -498,11 +534,53 @@ service cloud.firestore {
         isValidEpochMillis(data.updatedAtMillis);
     }
 
-    // Existing member editing fridgeNote, relationshipStartEpochDay, and/or lightingMode only
+    function isValidChatRelayMessage(data) {
+      return hasExactKeys(data, [
+          'senderUid',
+          'senderRole',
+          'type',
+          'ciphertextB64',
+          'ivB64',
+          'senderKeyId',
+          'recipientKeyId',
+          'status',
+          'createdAtMillis',
+          'updatedAtMillis'
+        ]) &&
+        isValidUid(data.senderUid) &&
+        isValidRole(data.senderRole) &&
+        data.type is string && data.type in ['TEXT', 'PHOTO'] &&
+        data.ciphertextB64 is string && data.ciphertextB64.size() >= 1 && data.ciphertextB64.size() <= 32000 &&
+        data.ivB64 is string && data.ivB64.size() >= 1 && data.ivB64.size() <= 64 &&
+        data.senderKeyId is string && data.senderKeyId.size() <= 32 &&
+        data.recipientKeyId is string && data.recipientKeyId.size() <= 32 &&
+        data.status is string && data.status in ['SENT', 'DELIVERED', 'READ'] &&
+        isValidEpochMillis(data.createdAtMillis) &&
+        isValidEpochMillis(data.updatedAtMillis);
+    }
+
+    function isValidChatSignal(data) {
+      return hasExactKeys(data, [
+          'senderUid',
+          'targetMsgId',
+          'type',
+          'emoji',
+          'active',
+          'createdAtMillis'
+        ]) &&
+        isValidUid(data.senderUid) &&
+        data.targetMsgId is string && data.targetMsgId.size() >= 1 && data.targetMsgId.size() <= 128 &&
+        data.type is string && data.type in ['READ', 'REACTION'] &&
+        data.emoji is string && data.emoji.size() <= 16 &&
+        data.active is bool &&
+        isValidEpochMillis(data.createdAtMillis);
+    }
+
+    // Existing member editing fridgeNote, relationshipStartEpochDay, lightingMode, and/or currentPicDropId only
     function isMemberCoupleUpdate() {
       return request.auth.uid in resource.data.memberUids &&
         request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['fridgeNote', 'relationshipStartEpochDay', 'lightingMode']);
+          .hasOnly(['fridgeNote', 'relationshipStartEpochDay', 'lightingMode', 'currentPicDropId']);
     }
 
     // 2nd signed-in user joining a 1-member couple via pairing code (append-only)
@@ -702,9 +780,43 @@ service cloud.firestore {
         allow delete: if isMember(coupleId) &&
           resource.data.uid == request.auth.uid;
       }
+
+      // 12. Ephemeral E2EE chat relay queue (purged once delivered/acknowledged)
+      match /chatRelay/{msgId} {
+        allow read: if isMember(coupleId);
+
+        allow create: if isMember(coupleId) &&
+          isValidChatRelayMessage(request.resource.data) &&
+          request.resource.data.senderUid == request.auth.uid &&
+          request.resource.data.status == 'SENT';
+
+        allow update: if isMember(coupleId) &&
+          isValidChatRelayMessage(request.resource.data) &&
+          resource.data.senderUid != request.auth.uid &&
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'updatedAtMillis']) &&
+          request.resource.data.status in ['DELIVERED', 'READ'] &&
+          !(resource.data.status == 'READ' && request.resource.data.status == 'DELIVERED') &&
+          request.resource.data.updatedAtMillis >= resource.data.updatedAtMillis;
+
+        allow delete: if isMember(coupleId);
+      }
+
+      // 13. Ephemeral E2EE chat read/reaction signals (append-only; purged after sync)
+      match /chatSignals/{signalId} {
+        allow read: if isMember(coupleId);
+
+        allow create: if isMember(coupleId) &&
+          isValidChatSignal(request.resource.data) &&
+          request.resource.data.senderUid == request.auth.uid;
+
+        allow update: if false;
+
+        allow delete: if isMember(coupleId);
+      }
     }
 
-    // 12. Default deny catch-all
+    // 14. Default deny catch-all
     match /{document=**} {
       allow read, write: if false;
     }

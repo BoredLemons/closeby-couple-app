@@ -3,7 +3,7 @@
 ## 1. Core Product Decisions
 - **Target Audience:** Private 2-user Android app (sideloaded / internal testing for two partners; avoids Play Store multi-tenant complexity and `ACCESS_BACKGROUND_LOCATION` review hurdles).
 - **Platform:** Strictly Android-only (both devices on Android).
-- **Current State:** Native Android app is **live in production** (`v2.1.0`, `versionCode 7`), including Pic Drop, the 4-widget lineup, Albums Collections with compact reactions, Draw & Guess with multi-color studio, Demo POV switcher, and battery optimizations.
+- **Current State:** Native Android app is **live in production** (`v2.2.0`, `versionCode 8`), including Private E2EE Messaging, Google Drive uncompressed photo relay, Pic Drop pinning & manual refresh, custom widget previews, notification spam fixes, 4-widget lineup, Albums Collections, Draw & Guess, and battery optimizations.
 - **Budget:** $0/month free tier (Firebase Spark Base64 media, GitHub Releases APKs, Firebase Hosting `version.json`, OpenFreeMap/OSM maps).
 - **Cut Features:**
   - **No Store, Virtual Currency, or Task/Bonus Buttons** (keep the room uncluttered and intimate).
@@ -84,12 +84,17 @@
 - **Draw & Guess (Completed — live in `v2.1.0`):**
   - Accessible from the **Play & Games** card on `Us` (`DrawGuessDialog.kt`). One active round at a time, 1:1 shared multi-color `ClaySketchStudio` canvas (12 presets, eraser, custom HSV color picker, eyedropper, Undo/Clear), categories, up to 2 collapsible optional hints, 3 guesses (case-insensitive exact match), last-10 rounds history with delete confirm, `drawGuess` subcollection, and `alerts_games` (`1014`) notifications.
 
+- **Private End-to-End Encrypted Messaging (Completed — live in `v2.2.0`):**
+  - Tap-only right-edge matte clay pull-tab (vertically centered, unread count badge) visible across all 3 tabs (`Location`, `Room`, `Us`); opens a full-width slide-in matte clay chat drawer (zero interference with Android's system Back gesture).
+  - E2EE: Automatic per-device ECDH (`secp256r1`) keypair wrapped by Android Keystore AES-256-GCM master key; public keys synced in `members/{uid}` to derive a shared AES-256-GCM key + optional 24-digit safety-code verification modal and seamless auto-rekeying (`"Security key updated"` inline notice).
+  - Uncompressed Device-Only Photos: Google Drive `drive.file` ephemeral encrypted relay (up to 25 MB original quality) with live in-bubble progress (`Encrypting...` / `Uploading XX%`), 1-tap `Upload failed • Retry`, and 1-tap **Save to Gallery** in lightbox; `.enc` blobs permanently deleted from Drive on delivery ACK (7-day orphan cleanup).
+  - Local Storage & Privacy: Full chat history in local SQLite (`closeby_chat.db`) + `filesDir/chat_media/` excluded from Android Cloud Backup & device transfer. Delivered encrypted docs auto-purged from Firestore (`chatRelay` / `chatSignals`). **Delete for me** only (no Unsend).
+  - v1 Features: Text, reply-to-message (quoted bubble), send uncompressed photo (camera/gallery + lightbox), inline `Sending...`/`Sent`/`Delivered`/`Seen` (w/ partner avatar)/`Not sent • Retry` on the timestamp line, tight `4dp` emoji reactions (`❤️ 😂 👍 😢`), copy, unread badge, and preview-free `alerts_chat` (`1015`) notifications.
+- **Notifications & Widget Polish (Completed — live in `v2.2.0`):**
+  - Mutex-serialized `PartnerActionNotifier` gated on `coupleLoaded && membersLoaded` (eliminates startup/status spam and foreground status/lighting banners).
+  - Instant `syncPicDropWidgetImmediately()` on local uploads/deletes/pins, GPS-free top-end Refresh button on `PicDropWidget`, **"Set as current widget"** (`currentPicDropId`) for past drops, and custom matte clay `previewLayout` + vector `previewImage` previews with shortened descriptions for all 4 widgets.
+
 ### Remaining Backlog (Subject to `/grill-me` Before Building)
-- **Private End-to-End Encrypted Messaging (Pending `/grill-me`):**
-  - Floating mid-screen side bar/handle trigger to open the chat drawer.
-  - Standard chat features including replying to messages and sending pictures.
-  - End-to-end encrypted (E2EE); pictures end up only on each other's devices (no permanent cloud photo storage).
-  - Status: Pending `/grill-me` design interview before implementation.
 - **Couple Quiz:** Answer and compare playful couple questions together (future shared Room object: chunky pastel **Mini Tabletop Easel / Wooden Game Box** on the coffee table or shelf for both `Draw & Guess` and `Couple Quiz`).
 - **Vintage Mini-Fridge Redesign:** Replace the current plain left cabinet/fridge with an actual chunky pastel vintage rounded mini-fridge matching the 3D felt-and-clay miniature style.
 - **Completed Diorama Assets:**

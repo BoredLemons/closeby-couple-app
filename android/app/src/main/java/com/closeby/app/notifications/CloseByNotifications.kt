@@ -1,6 +1,7 @@
 package com.closeby.app.notifications
 
 import android.Manifest
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -23,6 +24,7 @@ object CloseByNotifications {
     const val CHANNEL_ROOM_UPDATES = "alerts_room_updates"
     const val CHANNEL_PIC_DROP = "alerts_pic_drop"
     const val CHANNEL_GAMES = "alerts_games"
+    const val CHANNEL_CHAT = "alerts_chat"
 
     private const val ID_LOW_BATTERY = 1001
     private const val ID_POKE = 1002
@@ -38,6 +40,7 @@ object CloseByNotifications {
     private const val ID_PHOTO = 1012
     private const val ID_PIC_DROP = 1013
     private const val ID_DRAW_GUESS = 1014
+    private const val ID_CHAT = 1015
 
     fun createChannels(context: Context) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -83,7 +86,15 @@ object CloseByNotifications {
         ).apply {
             description = "Alerts for Draw & Guess rounds and results."
         }
-        manager.createNotificationChannels(listOf(lowBattery, reactions, roomUpdates, milestones, picDrop, games))
+        val chat = NotificationChannel(
+            CHANNEL_CHAT,
+            "Private Chat",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "Preview-free alerts when your partner sends a private message."
+            lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+        }
+        manager.createNotificationChannels(listOf(lowBattery, reactions, roomUpdates, milestones, picDrop, games, chat))
     }
 
     fun hasPostPermission(context: Context): Boolean {
@@ -237,6 +248,25 @@ object CloseByNotifications {
             NotificationCompat.PRIORITY_DEFAULT,
             openModal = MainActivity.MODAL_DRAW_GUESS
         )
+    }
+
+    /**
+     * Strictly preview-free private chat alert. Never includes message text or photo details.
+     */
+    fun showChatAlert(context: Context, partnerName: String) {
+        val safeName = partnerName.ifBlank { "Partner" }
+        if (!hasPostPermission(context)) return
+        val intent = openTabIntent(context, AppTab.ROOM, MainActivity.MODAL_CHAT)
+        val notification = NotificationCompat.Builder(context, CHANNEL_CHAT)
+            .setSmallIcon(R.drawable.ic_launcher_clay)
+            .setContentTitle("CloseBy")
+            .setContentText("New message from $safeName")
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(intent)
+            .build()
+        NotificationManagerCompat.from(context).notify(ID_CHAT, notification)
     }
 
     private fun notify(

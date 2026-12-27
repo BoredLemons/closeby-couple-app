@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="280dp"
+    android:height="140dp"
+    android:viewportWidth="280"
+    android:viewportHeight="140">
+    <!-- Outer matte clay underside lip -->
+    <path
+        android:fillColor="#CDB9A3"
+        android:pathData="M24,6 H256 A20,20 0 0,1 276,26 V116 A20,20 0 0,1 256,136 H24 A20,20 0 0,1 4,116 V26 A20,20 0 0,1 24,6 Z" />
+    <!-- Top matte cream card face -->
+    <path
+        android:fillColor="#FFFBF5"
+        android:pathData="M24,4 H256 A20,20 0 0,1 276,24 V110 A20,20 0 0,1 256,130 H24 A20,20 0 0,1 4,110 V24 A20,20 0 0,1 24,4 Z" />
+    <!-- Clipped matte map tint shapes & roads -->
+    <group>
+        <clip-path android:pathData="M24,6 H256 A18,18 0 0,1 274,24 V110 A18,18 0 0,1 256,128 H24 A18,18 0 0,1 6,110 V24 A18,18 0 0,1 24,6 Z" />
+        <path
+            android:fillColor="#EDF0E6"
+            android:pathData="M0,0 H280 V140 H0 Z" />
+        <path
+            android:fillColor="#D9E5D5"
+            android:pathData="M18,52 H74 A10,10 0 0,1 84,62 V88 A10,10 0 0,1 74,98 H18 A10,10 0 0,1 8,88 V62 A10,10 0 0,1 18,52 Z" />
+        <path
+            android:fillColor="#CFE0E7"
+            android:pathData="M196,46 H274 V96 H196 Z" />
+        <path
+            android:strokeColor="#FFFBF5"
+            android:strokeWidth="5"
+            android:pathData="M0,68 L280,56 M92,0 L112,140 M188,0 L174,140" />
+    </group>
+    <!-- Crisp outer card stroke -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeWidth="2"
+        android:strokeColor="#DFD0BE"
+        android:pathData="M24,4 H256 A20,20 0 0,1 276,24 V110 A20,20 0 0,1 256,130 H24 A20,20 0 0,1 4,110 V24 A20,20 0 0,1 24,4 Z" />
+
+    <!-- Top-left status pill -->
+    <path
+        android:fillColor="#F3E9DE"
+        android:strokeWidth="1.2"
+        android:strokeColor="#D5C1AB"
+        android:pathData="M26,14 H100 A10,10 0 0,1 110,24 A10,10 0 0,1 100,34 H26 A10,10 0 0,1 16,24 A10,10 0 0,1 26,14 Z" />
+    <path
+        android:fillColor="#728C7E"
+        android:pathData="M27,20 A4,4 0 1,1 26.99,20 Z" />
+    <path
+        android:fillColor="#46372E"
+        android:pathData="M38,21 H88 A3,3 0 0,1 91,24 A3,3 0 0,1 88,27 H38 A3,3 0 0,1 35,24 A3,3 0 0,1 38,21 Z" />
+
+    <!-- Top-right refresh circle with arrowhead -->
+    <path
+        android:fillColor="#F3E9DE"
+        android:strokeWidth="1.2"
+        android:strokeColor="#D5C1AB"
+        android:pathData="M251,12 A12,12 0 1,1 250.99,12 Z" />
+    <path
+        android:strokeColor="#46372E"
+        android:strokeWidth="1.7"
+        android:strokeLineCap="round"
+        android:pathData="M255.8,22.5 A5,5 0 1,0 256,25.5" />
+    <path
+        android:fillColor="#46372E"
+        android:pathData="M256.8,20.2 L256.8,23.8 L253.4,23.1 Z" />
+
+    <!-- Dashed coral connector -->
+    <path
+        android:strokeColor="#D97A64"
+        android:strokeWidth="2.5"
+        android:strokeLineCap="round"
+        android:pathData="M72,66 H82 M90,66 H100 M180,66 H190 M198,66 H208" />
+
+    <!-- Left avatar (Blush) -->
+    <path
+        android:fillColor="#FFFBF5"
+        android:pathData="M44,44 A22,22 0 1,1 43.99,44 Z" />
+    <path
+        android:fillColor="#EAB5B5"
+        android:pathData="M44,47 A19,19 0 1,1 43.99,47 Z" />
+    <path
+        android:fillColor="#F4D5BF"
+        android:pathData="M44,54 A8,8 0 1,1 43.99,54 Z" />
+    <path
+        android:fillColor="#C97E62"
+        android:pathData="M36,61 Q44,51 52,61 Z" />
+    <path
+        android:fillColor="#D97A64"
+        android:pathData="M34,76 A10,8 0 0,1 54,76 V79 H34 Z" />
+
+    <!-- Right avatar (Denim) -->
+    <path
+        android:fillColor="#FFFBF5"
+        android:pathData="M236,44 A22,22 0 1,1 235.99,44 Z" />
+    <path
+        android:fillColor="#7E9BB2"
+        android:pathData="M236,47 A19,19 0 1,1 235.99,47 Z" />
+    <path
+        android:fillColor="#F2D0B8"
+        android:pathData="M236,54 A8,8 0 1,1 235.99,54 Z" />
+    <path
+        android:fillColor="#5D4031"
+        android:pathData="M228,60 Q236,51 244,60 Z" />
+    <path
+        android:fillColor="#5A778E"
+        android:pathData="M226,76 A10,8 0 0,1 246,76 V79 H226 Z" />
+
+    <!-- Center coral distance pill -->
+    <path
+        android:fillColor="#D97A64"
+        android:pathData="M118,52 H162 A14,14 0 0,1 176,66 A14,14 0 0,1 162,80 H118 A14,14 0 0,1 104,66 A14,14 0 0,1 118,52 Z" />
+    <path
+        android:fillColor="#FFFBF5"
+        android:pathData="M122,63 H158 A3,3 0 0,1 161,66 A3,3 0 0,1 158,69 H122 A3,3 0 0,1 119,66 A3,3 0 0,1 122,63 Z" />
+
+    <!-- Bottom battery pill -->
+    <path
+        android:fillColor="#F3E9DE"
+        android:strokeWidth="1.2"
+        android:strokeColor="#D5C1AB"
+        android:pathData="M28,96 H252 A12,12 0 0,1 264,108 A12,12 0 0,1 252,120 H28 A12,12 0 0,1 16,108 A12,12 0 0,1 28,96 Z" />
+    <path
+        android:fillColor="#46372E"
+        android:pathData="M30,105 H102 A3,3 0 0,1 105,108 A3,3 0 0,1 102,111 H30 A3,3 0 0,1 27,108 A3,3 0 0,1 30,105 Z" />
+    <path
+        android:fillColor="#DFD0BE"
+        android:pathData="M182,104 H234 A4,4 0 0,1 238,108 A4,4 0 0,1 234,112 H182 A4,4 0 0,1 178,108 A4,4 0 0,1 182,104 Z" />
+    <path
+        android:fillColor="#728C7E"
+        android:pathData="M182,104 H222 A4,4 0 0,1 226,108 A4,4 0 0,1 222,112 H182 A4,4 0 0,1 178,108 A4,4 0 0,1 182,104 Z" />
+    <path
+        android:fillColor="#46372E"
+        android:pathData="M244,105 H254 A3,3 0 0,1 257,108 A3,3 0 0,1 254,111 H244 A3,3 0 0,1 241,108 A3,3 0 0,1 244,105 Z" />
+</vector>

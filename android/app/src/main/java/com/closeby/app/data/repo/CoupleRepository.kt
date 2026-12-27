@@ -244,6 +244,7 @@ class CloseByRepository(private val context: Context) {
                     )
                 )
             },
+            currentPicDropId = demo.currentPicDropId,
             drawGuessRounds = demo.drawGuessRounds,
             albumReactions = demo.albumReactions,
             milestones = DateUtils.sortMilestones(demo.milestones),
@@ -263,11 +264,13 @@ class CloseByRepository(private val context: Context) {
         val myUid = auth.currentUser?.uid ?: ""
 
         var coupleLoaded = false
+        var membersLoaded = false
         var fridgeNote = FridgeNote(updatedAtMillis = 0L)
         var latteArt = LatteArtPost()
         var moods: List<MoodEntry> = emptyList()
         var roomPhotos: Map<String, RoomPhoto> = emptyMap()
         var picDrops: List<PicDrop> = emptyList()
+        var currentPicDropId = ""
         var drawGuessRounds: List<DrawGuessRound> = emptyList()
         var albumReactions: List<AlbumReaction> = emptyList()
         var milestones: List<Milestone> = emptyList()
@@ -304,6 +307,7 @@ class CloseByRepository(private val context: Context) {
                 moods = moods,
                 roomPhotos = roomPhotos,
                 picDrops = picDrops,
+                currentPicDropId = currentPicDropId,
                 drawGuessRounds = drawGuessRounds,
                 albumReactions = albumReactions,
                 milestones = DateUtils.sortMilestones(milestones),
@@ -341,8 +345,9 @@ class CloseByRepository(private val context: Context) {
                 } else if (lightRaw == LightingMode.DAY.name) {
                     syncedLightingMode = LightingMode.DAY
                 }
+                currentPicDropId = snap.getString("currentPicDropId") ?: ""
                 coupleLoaded = true
-                trySend(buildState())
+                if (membersLoaded) trySend(buildState())
             }
         }
 
@@ -383,7 +388,8 @@ class CloseByRepository(private val context: Context) {
                     )
                     if (uid == myUid) me = profile else partner = profile
                 }
-                if (coupleLoaded) trySend(buildState())
+                membersLoaded = true
+                if (coupleLoaded && membersLoaded) trySend(buildState())
             }
         }
 
@@ -398,7 +404,7 @@ class CloseByRepository(private val context: Context) {
                         icon = doc.getString("icon") ?: "💖"
                     )
                 }
-                if (coupleLoaded) trySend(buildState())
+                if (coupleLoaded && membersLoaded) trySend(buildState())
             }
         }
 
@@ -417,7 +423,7 @@ class CloseByRepository(private val context: Context) {
                     commentAuthorRole = PartnerRole.entries.firstOrNull { it.name == commentRoleRaw } ?: PartnerRole.BOY,
                     commentUpdatedAtMillis = snap.getLong("commentUpdatedAtMillis") ?: 0L
                 )
-                if (coupleLoaded) trySend(buildState())
+                if (coupleLoaded && membersLoaded) trySend(buildState())
             }
         }
 
@@ -450,7 +456,7 @@ class CloseByRepository(private val context: Context) {
                         imagesBase64 = resolvedImgs
                     )
                 }
-                if (coupleLoaded) trySend(buildState())
+                if (coupleLoaded && membersLoaded) trySend(buildState())
             }
         }
 
@@ -468,7 +474,7 @@ class CloseByRepository(private val context: Context) {
                         updatedAtMillis = doc.getLong("updatedAtMillis") ?: 0L
                     )
                 }.toMap()
-                if (coupleLoaded) trySend(buildState())
+                if (coupleLoaded && membersLoaded) trySend(buildState())
             }
         }
 
@@ -492,7 +498,7 @@ class CloseByRepository(private val context: Context) {
                             createdAtMillis = doc.getLong("createdAtMillis") ?: 0L
                         )
                     }
-                    if (coupleLoaded) trySend(buildState())
+                    if (coupleLoaded && membersLoaded) trySend(buildState())
                 }
             }
 
@@ -519,7 +525,7 @@ class CloseByRepository(private val context: Context) {
                             updatedAtMillis = doc.getLong("updatedAtMillis") ?: 0L
                         )
                     }
-                    if (coupleLoaded) trySend(buildState())
+                    if (coupleLoaded && membersLoaded) trySend(buildState())
                 }
             }
 
@@ -541,7 +547,7 @@ class CloseByRepository(private val context: Context) {
                             updatedAtMillis = doc.getLong("updatedAtMillis") ?: 0L
                         )
                     }
-                    if (coupleLoaded) trySend(buildState())
+                    if (coupleLoaded && membersLoaded) trySend(buildState())
                 }
             }
 
@@ -564,7 +570,7 @@ class CloseByRepository(private val context: Context) {
                         message = doc.getString("message") ?: "",
                         createdAtMillis = doc.getLong("createdAtMillis") ?: 0L
                     )
-                    if (coupleLoaded) trySend(buildState())
+                    if (coupleLoaded && membersLoaded) trySend(buildState())
                 }
             }
 
@@ -1146,6 +1152,12 @@ class CloseByRepository(private val context: Context) {
                     "createdAtMillis" to drop.createdAtMillis
                 )
             ).await()
+            runCatching {
+                FirebaseFirestore.getInstance()
+                    .collection("couples").document(settings.coupleId)
+                    .update("currentPicDropId", drop.id)
+                    .await()
+            }
             // Opportunistically prune own drops beyond rolling cap of 20 (respects owner-only delete rule)
             runCatching {
                 val allSnap = col.orderBy("createdAtMillis", Query.Direction.DESCENDING).limit(25).get().await()
@@ -1158,21 +1170,123 @@ class CloseByRepository(private val context: Context) {
         } else {
             prefs.addDemoPicDrop(drop)
         }
-        syncWidgetSnapshot()
+        syncPicDropWidgetImmediately(drop, settings.lightingMode)
+    }
+
+    suspend fun setCurrentPicDrop(drop: PicDrop): Result<Unit> = runCatching {
+        val settings = prefs.settingsFlow.first()
+        if (isLiveFirebase(settings)) {
+            FirebaseFirestore.getInstance()
+                .collection("couples").document(settings.coupleId)
+                .update("currentPicDropId", drop.id)
+                .await()
+        } else {
+            prefs.setDemoCurrentPicDropId(drop.id)
+        }
+        syncPicDropWidgetImmediately(drop, settings.lightingMode)
     }
 
     suspend fun deletePicDrop(dropId: String): Result<Unit> = runCatching {
         val settings = prefs.settingsFlow.first()
         if (isLiveFirebase(settings)) {
-            FirebaseFirestore.getInstance()
+            val coupleRef = FirebaseFirestore.getInstance()
                 .collection("couples").document(settings.coupleId)
-                .collection("picDrops").document(dropId)
-                .delete()
-                .await()
+            coupleRef.collection("picDrops").document(dropId).delete().await()
+            val coupleSnap = runCatching { coupleRef.get().await() }.getOrNull()
+            val pinnedId = coupleSnap?.getString("currentPicDropId") ?: ""
+            val lightRaw = coupleSnap?.getString("lightingMode")
+            val lightingMode = if (lightRaw == LightingMode.NIGHT.name) LightingMode.NIGHT else LightingMode.DAY
+            if (pinnedId == dropId || pinnedId.isBlank()) {
+                val nextSnap = runCatching {
+                    coupleRef.collection("picDrops")
+                        .orderBy("createdAtMillis", Query.Direction.DESCENDING)
+                        .limit(1).get().await().documents.firstOrNull()
+                }.getOrNull()
+                val nextDrop = nextSnap?.let { parsePicDropDoc(it) }
+                runCatching {
+                    coupleRef.update("currentPicDropId", nextDrop?.id ?: "").await()
+                }
+                syncPicDropWidgetImmediately(nextDrop, lightingMode)
+            }
         } else {
             prefs.deleteDemoPicDrop(dropId)
+            val demo = prefs.demoFlow.first()
+            val nextDrop = demo.picDrops.firstOrNull { it.id == demo.currentPicDropId }
+                ?: demo.picDrops.maxByOrNull { it.createdAtMillis }
+            syncPicDropWidgetImmediately(nextDrop, settings.lightingMode)
         }
-        syncWidgetSnapshot()
+    }
+
+    suspend fun refreshPicDropWidgetNow() {
+        val settings = prefs.settingsFlow.first()
+        if (!isLiveFirebase(settings)) {
+            val demo = prefs.demoFlow.first()
+            val drop = demo.picDrops.firstOrNull { it.id == demo.currentPicDropId }
+                ?: demo.picDrops.maxByOrNull { it.createdAtMillis }
+            syncPicDropWidgetImmediately(drop, settings.lightingMode)
+            return
+        }
+        val coupleRef = FirebaseFirestore.getInstance()
+            .collection("couples").document(settings.coupleId)
+        val coupleSnap = runCatching { coupleRef.get().await() }.getOrNull() ?: return
+        val lightRaw = coupleSnap.getString("lightingMode")
+        val lightingMode = if (lightRaw == LightingMode.NIGHT.name) LightingMode.NIGHT else LightingMode.DAY
+        val pinnedId = coupleSnap.getString("currentPicDropId") ?: ""
+        val pinnedDoc = if (pinnedId.isNotBlank()) {
+            runCatching {
+                coupleRef.collection("picDrops").document(pinnedId).get().await()
+            }.getOrNull()?.takeIf { it.exists() }
+        } else null
+        val resolvedDoc = pinnedDoc ?: runCatching {
+            coupleRef.collection("picDrops")
+                .orderBy("createdAtMillis", Query.Direction.DESCENDING)
+                .limit(1).get().await().documents.firstOrNull()
+        }.getOrNull()
+        syncPicDropWidgetImmediately(resolvedDoc?.let { parsePicDropDoc(it) }, lightingMode)
+    }
+
+    private fun parsePicDropDoc(doc: com.google.firebase.firestore.DocumentSnapshot): PicDrop {
+        val typeRaw = doc.getString("type")
+        val roleRaw = doc.getString("authorRole")
+        return PicDrop(
+            id = doc.id,
+            type = PicDropType.entries.firstOrNull { it.name == typeRaw } ?: PicDropType.NOTE,
+            imageBase64 = doc.getString("imageBase64") ?: "",
+            text = doc.getString("text") ?: "",
+            cardColor = doc.getString("cardColor") ?: PicDropCardColor.BUTTER_CREAM.name,
+            authorUid = doc.getString("authorUid") ?: "",
+            authorName = doc.getString("authorName") ?: "",
+            authorRole = PartnerRole.entries.firstOrNull { it.name == roleRaw } ?: PartnerRole.GIRL,
+            createdAtMillis = doc.getLong("createdAtMillis") ?: 0L
+        )
+    }
+
+    private suspend fun syncPicDropWidgetImmediately(drop: PicDrop?, lightingMode: LightingMode) {
+        prefs.savePicDropWidgetOnly(drop, lightingMode)
+        val manager = runCatching { GlanceAppWidgetManager(context) }.getOrNull()
+        val hasPicDropWidget = manager?.let {
+            runCatching { it.getGlanceIds(PicDropWidget::class.java).isNotEmpty() }.getOrDefault(true)
+        } ?: true
+        if (!hasPicDropWidget) return
+
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val dropFile = File(context.filesDir, "widget_pic_drop_latest.jpg")
+                if (drop != null && drop.imageBase64.isNotBlank() &&
+                    (drop.type == PicDropType.PHOTO || drop.type == PicDropType.SKETCH)
+                ) {
+                    val bytes = Base64.decode(drop.imageBase64, Base64.DEFAULT)
+                    val tmp = File(context.filesDir, "widget_pic_drop_latest.jpg.tmp")
+                    FileOutputStream(tmp).use { it.write(bytes) }
+                    if (dropFile.exists()) dropFile.delete()
+                    tmp.renameTo(dropFile)
+                } else if (dropFile.exists()) {
+                    dropFile.delete()
+                }
+                prefs.setLastCachedPicDropId(drop?.id ?: "")
+            }
+        }
+        runCatching { PicDropWidget().updateAll(context) }
     }
 
     suspend fun createDrawGuessRound(
@@ -1475,7 +1589,20 @@ class CloseByRepository(private val context: Context) {
         val myUid = ensureSignedInUid() ?: ""
 
         val coupleSnap = runCatching { coupleRef.get().await() }.getOrNull()
-        val noteMap = coupleSnap?.get("fridgeNote") as? Map<*, *>
+        val membersSnap = runCatching { coupleRef.collection("members").get().await() }.getOrNull()
+        if (coupleSnap == null || membersSnap == null) {
+            return CoupleRoomState(
+                isLoaded = false,
+                isDemoMode = false,
+                hasFirebaseConfig = true,
+                isSignedInWithGoogle = currentGoogleUser() != null,
+                isPaired = true,
+                coupleId = settings.coupleId,
+                activePairingCode = settings.activePairingCode,
+                myRole = settings.myRole
+            )
+        }
+        val noteMap = coupleSnap.get("fridgeNote") as? Map<*, *>
         val fridgeNote = if (noteMap != null) {
             val roleName = noteMap["authorRole"] as? String
             FridgeNote(
@@ -1485,15 +1612,15 @@ class CloseByRepository(private val context: Context) {
                 updatedAtMillis = (noteMap["updatedAtMillis"] as? Number)?.toLong() ?: 0L
             )
         } else FridgeNote(updatedAtMillis = 0L)
-        val startEpochDay = (coupleSnap?.get("relationshipStartEpochDay") as? Number)?.toLong()
+        val startEpochDay = (coupleSnap.get("relationshipStartEpochDay") as? Number)?.toLong()
             ?: settings.relationshipStartEpochDay
-        val lightRaw = coupleSnap?.getString("lightingMode")
+        val lightRaw = coupleSnap.getString("lightingMode")
         val lightingMode = if (lightRaw == LightingMode.NIGHT.name) LightingMode.NIGHT else LightingMode.DAY
+        val currentPicDropId = coupleSnap.getString("currentPicDropId") ?: ""
 
         var me = PartnerProfile(uid = myUid, role = settings.myRole, name = settings.myName, hasValidLocation = false)
         var partner = PartnerProfile(role = settings.myRole.opposite, name = settings.partnerName, hasValidLocation = false)
-        val membersSnap = runCatching { coupleRef.collection("members").get().await() }.getOrNull()
-        membersSnap?.documents?.forEach { doc ->
+        membersSnap.documents.forEach { doc ->
             val uid = doc.id
             val roleRaw = doc.getString("role")
             val role = PartnerRole.entries.firstOrNull { it.name == roleRaw }
@@ -1553,22 +1680,16 @@ class CloseByRepository(private val context: Context) {
                 }
         }.getOrNull()
 
-        val latestPicDrop = runCatching {
+        val latestPicDrop = if (currentPicDropId.isNotBlank()) {
+            runCatching {
+                coupleRef.collection("picDrops").document(currentPicDropId).get().await()
+            }.getOrNull()?.takeIf { it.exists() }?.let { parsePicDropDoc(it) }
+        } else {
+            null
+        } ?: runCatching {
             coupleRef.collection("picDrops")
                 .orderBy("createdAtMillis", Query.Direction.DESCENDING)
-                .limit(1).get().await().documents.firstOrNull()?.let { doc ->
-                    PicDrop(
-                        id = doc.id,
-                        type = PicDropType.entries.firstOrNull { it.name == doc.getString("type") } ?: PicDropType.NOTE,
-                        imageBase64 = doc.getString("imageBase64") ?: "",
-                        text = doc.getString("text") ?: "",
-                        cardColor = doc.getString("cardColor") ?: PicDropCardColor.BUTTER_CREAM.name,
-                        authorUid = doc.getString("authorUid") ?: "",
-                        authorName = doc.getString("authorName") ?: "",
-                        authorRole = PartnerRole.entries.firstOrNull { it.name == doc.getString("authorRole") } ?: PartnerRole.GIRL,
-                        createdAtMillis = doc.getLong("createdAtMillis") ?: 0L
-                    )
-                }
+                .limit(1).get().await().documents.firstOrNull()?.let { parsePicDropDoc(it) }
         }.getOrNull()
 
         // Lightweight single-doc checks so background SyncWorker never misses Latte/Mood/Draw&Guess alerts
@@ -1645,6 +1766,7 @@ class CloseByRepository(private val context: Context) {
             latteArt = latestLatte,
             moods = if (latestMood != null) listOf(latestMood) else emptyList(),
             picDrops = if (latestPicDrop != null) listOf(latestPicDrop) else emptyList(),
+            currentPicDropId = currentPicDropId,
             drawGuessRounds = if (latestDrawGuess != null) listOf(latestDrawGuess) else emptyList(),
             milestones = DateUtils.sortMilestones(milestones),
             latestEvent = latestEvent,
@@ -1727,7 +1849,7 @@ class CloseByRepository(private val context: Context) {
     suspend fun syncWidgetSnapshot(preloadedState: CoupleRoomState? = null) {
         val state = preloadedState ?: getCurrentSnapshot()
         val next = DateUtils.nextUpcomingMilestone(state.milestones)
-        val latestDrop = state.picDrops.maxByOrNull { it.createdAtMillis }
+        val latestDrop = state.currentPicDrop
         if (!state.isDemoMode && state.partner.name.isNotBlank()) {
             prefs.setSyncedPartnerName(state.partner.name)
         }

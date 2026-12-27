@@ -320,7 +320,11 @@ fun ClayIconButton(
 fun ClayAvatarBadge(
     role: PartnerRole,
     size: Dp = 36.dp,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    borderWidth: Dp = 2.dp,
+    imagePadding: Dp = 1.dp,
+    shadowElevation: Dp = 3.dp,
+    contentDescription: String? = if (role == PartnerRole.BOY) "Boy avatar" else "Girl avatar"
 ) {
     val bgColor = if (role == PartnerRole.BOY) CloseByTheme.colors.denim else CloseByTheme.colors.blush
     val drawable = if (role == PartnerRole.BOY) R.drawable.avatar_boy else R.drawable.avatar_girl
@@ -328,14 +332,14 @@ fun ClayAvatarBadge(
         modifier = modifier.size(size),
         shape = CircleShape,
         color = bgColor,
-        border = BorderStroke(2.dp, CloseByTheme.colors.surface),
-        shadowElevation = 3.dp
+        border = BorderStroke(borderWidth, CloseByTheme.colors.surface),
+        shadowElevation = shadowElevation
     ) {
         Image(
             painter = painterResource(drawable),
-            contentDescription = if (role == PartnerRole.BOY) "Boy avatar" else "Girl avatar",
+            contentDescription = contentDescription,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize().padding(1.dp)
+            modifier = Modifier.fillMaxSize().padding(imagePadding)
         )
     }
 }

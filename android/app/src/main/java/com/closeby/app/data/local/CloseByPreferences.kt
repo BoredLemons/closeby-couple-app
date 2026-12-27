@@ -117,6 +117,7 @@ data class DemoSnapshot(
     val moods: List<MoodEntry> = emptyList(),
     val roomPhotos: Map<String, RoomPhoto> = emptyMap(),
     val picDrops: List<PicDrop> = emptyList(),
+    val currentPicDropId: String = "",
     val drawGuessRounds: List<DrawGuessRound> = emptyList(),
     val albumReactions: List<AlbumReaction> = emptyList(),
     val milestones: List<Milestone> = defaultMilestones()
@@ -205,6 +206,7 @@ class CloseByPreferences(private val context: Context) {
         val DEMO_MOODS_JSON = stringPreferencesKey("demo_moods_json")
         val DEMO_PHOTOS_JSON = stringPreferencesKey("demo_photos_json")
         val DEMO_PIC_DROPS_JSON = stringPreferencesKey("demo_pic_drops_json")
+        val DEMO_CURRENT_PIC_DROP_ID = stringPreferencesKey("demo_current_pic_drop_id")
         val DEMO_DRAW_GUESS_JSON = stringPreferencesKey("demo_draw_guess_json")
         val DEMO_ALBUM_REACTIONS_JSON = stringPreferencesKey("demo_album_reactions_json")
         val DEMO_MILESTONES_JSON = stringPreferencesKey("demo_milestones_json")
@@ -310,6 +312,7 @@ class CloseByPreferences(private val context: Context) {
             moods = decodeMoods(p[Keys.DEMO_MOODS_JSON]),
             roomPhotos = decodeRoomPhotos(p[Keys.DEMO_PHOTOS_JSON]),
             picDrops = decodePicDrops(p[Keys.DEMO_PIC_DROPS_JSON]),
+            currentPicDropId = p[Keys.DEMO_CURRENT_PIC_DROP_ID] ?: "",
             drawGuessRounds = decodeDrawGuessRounds(p[Keys.DEMO_DRAW_GUESS_JSON]),
             albumReactions = decodeAlbumReactions(p[Keys.DEMO_ALBUM_REACTIONS_JSON]),
             milestones = decodeMilestones(p[Keys.DEMO_MILESTONES_JSON])
@@ -432,6 +435,25 @@ class CloseByPreferences(private val context: Context) {
 
             // Re-seed notification baseline silently so swapping POV never triggers fake alerts
             p[Keys.ACTION_BASELINE_SEEDED] = false
+        }
+    }
+
+    suspend fun savePicDropWidgetOnly(latestPicDrop: PicDrop?, lightingMode: LightingMode) {
+        context.closeByDataStore.edit { p ->
+            p[Keys.W_LIGHTING] = lightingMode.name
+            if (latestPicDrop != null) {
+                p[Keys.W_PIC_DROP_TYPE] = latestPicDrop.type.name
+                p[Keys.W_PIC_DROP_TEXT] = latestPicDrop.text
+                p[Keys.W_PIC_DROP_COLOR] = latestPicDrop.cardColor
+                p[Keys.W_PIC_DROP_AUTHOR] = latestPicDrop.authorName
+                p[Keys.W_PIC_DROP_UPDATED] = latestPicDrop.createdAtMillis
+            } else {
+                p[Keys.W_PIC_DROP_TYPE] = ""
+                p[Keys.W_PIC_DROP_TEXT] = ""
+                p[Keys.W_PIC_DROP_COLOR] = PicDropCardColor.BUTTER_CREAM.name
+                p[Keys.W_PIC_DROP_AUTHOR] = ""
+                p[Keys.W_PIC_DROP_UPDATED] = 0L
+            }
         }
     }
 
@@ -693,13 +715,24 @@ class CloseByPreferences(private val context: Context) {
         val trimmed = current.sortedByDescending { it.createdAtMillis }.take(20)
         context.closeByDataStore.edit { p ->
             p[Keys.DEMO_PIC_DROPS_JSON] = encodePicDrops(trimmed)
+            p[Keys.DEMO_CURRENT_PIC_DROP_ID] = drop.id
+        }
+    }
+
+    suspend fun setDemoCurrentPicDropId(dropId: String) {
+        context.closeByDataStore.edit { p ->
+            p[Keys.DEMO_CURRENT_PIC_DROP_ID] = dropId
         }
     }
 
     suspend fun deleteDemoPicDrop(id: String) {
-        val current = demoFlow.first().picDrops.filterNot { it.id == id }
+        val snap = demoFlow.first()
+        val current = snap.picDrops.filterNot { it.id == id }
         context.closeByDataStore.edit { p ->
             p[Keys.DEMO_PIC_DROPS_JSON] = encodePicDrops(current)
+            if (snap.currentPicDropId == id) {
+                p[Keys.DEMO_CURRENT_PIC_DROP_ID] = current.maxByOrNull { it.createdAtMillis }?.id ?: ""
+            }
         }
     }
 

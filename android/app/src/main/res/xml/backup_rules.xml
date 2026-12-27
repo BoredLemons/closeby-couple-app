@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <exclude domain="database" path="closeby_chat.db" />
+    <exclude domain="database" path="closeby_chat.db-wal" />
+    <exclude domain="database" path="closeby_chat.db-shm" />
+    <exclude domain="database" path="closeby_chat.db-journal" />
+    <exclude domain="file" path="chat_media/" />
+    <exclude domain="file" path="chat_keys/" />
+</full-backup-content>
