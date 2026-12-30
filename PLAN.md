@@ -3,7 +3,7 @@
 ## 1. Core Product Decisions
 - **Target Audience:** Private 2-user Android app (sideloaded / internal testing for two partners; avoids Play Store multi-tenant complexity and `ACCESS_BACKGROUND_LOCATION` review hurdles).
 - **Platform:** Strictly Android-only (both devices on Android).
-- **Current State:** Native Android app is **live in production** (`v2.2.0`, `versionCode 8`), including Private E2EE Messaging, Google Drive uncompressed photo relay, Pic Drop pinning & manual refresh, custom widget previews, notification spam fixes, 4-widget lineup, Albums Collections, Draw & Guess, and battery optimizations.
+- **Current State:** Native Android app is **live in production** (`v2.3.0`, `versionCode 9`), including Couple Quiz (400 non-repeating prompts), Wooden Game Box hub, Pastel Sage Mini-Fridge, self-healing Private E2EE Messaging, Google Drive uncompressed photo relay, Pic Drop pinning & manual refresh, custom widget previews, notification spam fixes, 4-widget lineup, Albums Collections, Draw & Guess, and battery optimizations.
 - **Budget:** $0/month free tier (Firebase Spark Base64 media, GitHub Releases APKs, Firebase Hosting `version.json`, OpenFreeMap/OSM maps).
 - **Cut Features:**
   - **No Store, Virtual Currency, or Task/Bonus Buttons** (keep the room uncluttered and intimate).
@@ -34,7 +34,8 @@
 - **Diegetic Room Interactions:**
   - **Top "X days together" Heartbeat Pill** -> Milestones & Anniversaries screen.
   - **Globe / Map Object** -> Couple Map screen (live pins, distance, partner battery, refresh).
-  - **Fridge / Cabinet** -> Close-up pinned pastel note (synced via Firestore).
+  - **Vintage Sage Mini-Fridge** (far left) -> Close-up synced pastel note (compactly pinned inside lower door).
+  - **Wooden Game Box** (foreground floor between sage rug & café chair) -> **Play & Games Hub** (`Draw & Guess` + `Couple Quiz`, conditional coral turn-indicator dot).
   - **Tactile Wall Calendar** -> Monthly grid + Mood & Reason journal.
   - **Polaroids / Shelf Frame** -> Replaceable couple photos.
   - **Retro Camera (top-left shelf)** -> **Pic Drop** (Photo / Sketch / Note + 20-drop history; coral unread dot).
@@ -94,9 +95,16 @@
   - Mutex-serialized `PartnerActionNotifier` gated on `coupleLoaded && membersLoaded` (eliminates startup/status spam and foreground status/lighting banners).
   - Instant `syncPicDropWidgetImmediately()` on local uploads/deletes/pins, GPS-free top-end Refresh button on `PicDropWidget`, **"Set as current widget"** (`currentPicDropId`) for past drops, and custom matte clay `previewLayout` + vector `previewImage` previews with shortened descriptions for all 4 widgets.
 
+- **Couple Quiz & Play & Games Hub (Completed — live in `v2.3.0`):**
+  - Shared **Wooden Game Box** room prop (`prop_game_box_day/night.webp`) with conditional coral turn-indicator dot opening `PlayGamesHubDialog` for both `Draw & Guess` and `Couple Quiz` (also reachable from the `Play & Games` card on `Us`).
+  - 1-question **"Answer & Reveal"** rounds using a curated 400-prompt built-in deck (`CoupleQuizDeck.kt`, 100 unique prompts per category, no custom questions). Single-row horizontal `LazyRow` genre rail (`Mix`, `This or That`, `More Likely`, `Daily & Fun`, `Deep & Sweet`) w/ live remaining counts, Shuffle, permanent non-repeating `answeredQuizIds` tracking + completion reset card, hidden partner lock until both submit, side-by-side avatar reveal with `✨ Match!` butter badge, rolling 20-round history with tap-to-delete confirm, `coupleQuiz` Firestore rules, and `alerts_games` (`1016`) notifications.
+- **Vintage Pastel Sage Mini-Fridge Redesign (Completed — live in `v2.3.0`):**
+  - Seamless Day/Night pastel sage SMEG-style mini-fridge overlay (`prop_mini_fridge_day/night.webp`) across all 9 diorama scenes (floor laptop edge patched), with a readable `86–98dp` live synced `ClayFloatingNote` pinned directly to its orange magnet.
+- **Self-Healing E2EE Chat Reliability (Completed — live in `v2.3.0`):**
+  - Keystore non-overwrite on transient errors, atomic `.tmp` key writes, per-device `chatDeviceId`, key-ID verification with a 4-key partner rotation ring, zero ACK on failed decrypt/photo download, automatic `RESEND_REQUEST` re-encryption for text & cached photo envelopes, and `BuildConfig.ENABLE_DEMO_MODE` dev-phone key-takeover guard banner (`Use here`).
+
 ### Remaining Backlog (Subject to `/grill-me` Before Building)
-- **Couple Quiz:** Answer and compare playful couple questions together (future shared Room object: chunky pastel **Mini Tabletop Easel / Wooden Game Box** on the coffee table or shelf for both `Draw & Guess` and `Couple Quiz`).
-- **Vintage Mini-Fridge Redesign:** Replace the current plain left cabinet/fridge with an actual chunky pastel vintage rounded mini-fridge matching the 3D felt-and-clay miniature style.
+- None currently scheduled — next ideas TBD.
 - **Completed Diorama Assets:**
   - Cozy living room **with a window** (Day sky + starry twilight Night sky).
   - Default **rug-bonding** scene (boy sitting on rug leaning against couch holding a mug; girl lying on her stomach on rug with pillow & laptop).

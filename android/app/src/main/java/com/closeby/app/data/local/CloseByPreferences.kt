@@ -27,6 +27,9 @@ import com.closeby.app.data.model.PartnerRole
 import com.closeby.app.data.model.PicDrop
 import com.closeby.app.data.model.PicDropCardColor
 import com.closeby.app.data.model.PicDropType
+import com.closeby.app.data.model.CoupleQuizRound
+import com.closeby.app.data.model.QuizCategory
+import com.closeby.app.data.model.QuizRoundStatus
 import com.closeby.app.data.model.RoomPhoto
 import com.closeby.app.util.DateUtils
 import kotlinx.coroutines.flow.Flow
@@ -94,7 +97,8 @@ data class PersistedSettings(
     val lastSeenPhotoAt: Long = 0L,
     val lastSeenPicDropAt: Long = 0L,
     val lastOpenedPicDropAt: Long = 0L,
-    val lastSeenDrawGuessAt: Long = 0L
+    val lastSeenDrawGuessAt: Long = 0L,
+    val lastSeenQuizAt: Long = 0L
 )
 
 data class DemoSnapshot(
@@ -119,6 +123,8 @@ data class DemoSnapshot(
     val picDrops: List<PicDrop> = emptyList(),
     val currentPicDropId: String = "",
     val drawGuessRounds: List<DrawGuessRound> = emptyList(),
+    val quizRounds: List<CoupleQuizRound> = emptyList(),
+    val answeredQuizIds: Set<String> = emptySet(),
     val albumReactions: List<AlbumReaction> = emptyList(),
     val milestones: List<Milestone> = defaultMilestones()
 )
@@ -174,6 +180,7 @@ class CloseByPreferences(private val context: Context) {
         val LAST_SEEN_PIC_DROP_AT = longPreferencesKey("last_seen_pic_drop_at")
         val LAST_OPENED_PIC_DROP_AT = longPreferencesKey("last_opened_pic_drop_at")
         val LAST_SEEN_DRAW_GUESS_AT = longPreferencesKey("last_seen_draw_guess_at")
+        val LAST_SEEN_QUIZ_AT = longPreferencesKey("last_seen_quiz_at")
 
         // Demo state
         val DEMO_MY_FREE = booleanPreferencesKey("demo_my_free")
@@ -208,6 +215,8 @@ class CloseByPreferences(private val context: Context) {
         val DEMO_PIC_DROPS_JSON = stringPreferencesKey("demo_pic_drops_json")
         val DEMO_CURRENT_PIC_DROP_ID = stringPreferencesKey("demo_current_pic_drop_id")
         val DEMO_DRAW_GUESS_JSON = stringPreferencesKey("demo_draw_guess_json")
+        val DEMO_QUIZ_JSON = stringPreferencesKey("demo_quiz_json")
+        val DEMO_ANSWERED_QUIZ_IDS = stringPreferencesKey("demo_answered_quiz_ids")
         val DEMO_ALBUM_REACTIONS_JSON = stringPreferencesKey("demo_album_reactions_json")
         val DEMO_MILESTONES_JSON = stringPreferencesKey("demo_milestones_json")
 
@@ -270,7 +279,8 @@ class CloseByPreferences(private val context: Context) {
             lastSeenPhotoAt = p[Keys.LAST_SEEN_PHOTO_AT] ?: 0L,
             lastSeenPicDropAt = p[Keys.LAST_SEEN_PIC_DROP_AT] ?: 0L,
             lastOpenedPicDropAt = p[Keys.LAST_OPENED_PIC_DROP_AT] ?: 0L,
-            lastSeenDrawGuessAt = p[Keys.LAST_SEEN_DRAW_GUESS_AT] ?: 0L
+            lastSeenDrawGuessAt = p[Keys.LAST_SEEN_DRAW_GUESS_AT] ?: 0L,
+            lastSeenQuizAt = p[Keys.LAST_SEEN_QUIZ_AT] ?: 0L
         )
     }
 
@@ -314,6 +324,9 @@ class CloseByPreferences(private val context: Context) {
             picDrops = decodePicDrops(p[Keys.DEMO_PIC_DROPS_JSON]),
             currentPicDropId = p[Keys.DEMO_CURRENT_PIC_DROP_ID] ?: "",
             drawGuessRounds = decodeDrawGuessRounds(p[Keys.DEMO_DRAW_GUESS_JSON]),
+            quizRounds = decodeQuizRounds(p[Keys.DEMO_QUIZ_JSON]),
+            answeredQuizIds = (p[Keys.DEMO_ANSWERED_QUIZ_IDS] ?: "")
+                .split(",").filter { it.isNotBlank() }.toSet(),
             albumReactions = decodeAlbumReactions(p[Keys.DEMO_ALBUM_REACTIONS_JSON]),
             milestones = decodeMilestones(p[Keys.DEMO_MILESTONES_JSON])
         )
@@ -566,7 +579,8 @@ class CloseByPreferences(private val context: Context) {
         moodAt: Long,
         photoAt: Long,
         picDropAt: Long,
-        drawGuessAt: Long
+        drawGuessAt: Long,
+        quizAt: Long
     ) {
         context.closeByDataStore.edit { p ->
             p[Keys.ACTION_BASELINE_SEEDED] = true
@@ -581,11 +595,16 @@ class CloseByPreferences(private val context: Context) {
             p[Keys.LAST_SEEN_PHOTO_AT] = photoAt
             p[Keys.LAST_SEEN_PIC_DROP_AT] = picDropAt
             p[Keys.LAST_SEEN_DRAW_GUESS_AT] = drawGuessAt
+            p[Keys.LAST_SEEN_QUIZ_AT] = quizAt
         }
     }
 
     suspend fun markDrawGuessSeen(ts: Long) {
         context.closeByDataStore.edit { it[Keys.LAST_SEEN_DRAW_GUESS_AT] = ts }
+    }
+
+    suspend fun markQuizSeen(ts: Long) {
+        context.closeByDataStore.edit { it[Keys.LAST_SEEN_QUIZ_AT] = ts }
     }
 
     suspend fun markPicDropSeen(ts: Long) {
@@ -751,6 +770,109 @@ class CloseByPreferences(private val context: Context) {
         context.closeByDataStore.edit { p ->
             p[Keys.DEMO_DRAW_GUESS_JSON] = encodeDrawGuessRounds(current)
         }
+    }
+
+    suspend fun upsertDemoQuizRound(round: CoupleQuizRound) {
+        val current = demoFlow.first().quizRounds.toMutableList()
+        current.removeAll { it.id == round.id }
+        current.add(0, round)
+        val trimmed = current.sortedByDescending { it.createdAtMillis }.take(20)
+        context.closeByDataStore.edit { p ->
+            p[Keys.DEMO_QUIZ_JSON] = encodeQuizRounds(trimmed)
+        }
+    }
+
+    suspend fun deleteDemoQuizRound(roundId: String) {
+        val current = demoFlow.first().quizRounds.filterNot { it.id == roundId }
+        context.closeByDataStore.edit { p ->
+            p[Keys.DEMO_QUIZ_JSON] = encodeQuizRounds(current)
+        }
+    }
+
+    suspend fun addDemoAnsweredQuizId(questionId: String) {
+        val clean = questionId.trim()
+        if (clean.isBlank()) return
+        context.closeByDataStore.edit { p ->
+            val current = (p[Keys.DEMO_ANSWERED_QUIZ_IDS] ?: "")
+                .split(",").filter { it.isNotBlank() }.toMutableSet()
+            current.add(clean)
+            p[Keys.DEMO_ANSWERED_QUIZ_IDS] = current.joinToString(",")
+        }
+    }
+
+    suspend fun removeDemoAnsweredQuizIds(questionIds: Set<String>) {
+        if (questionIds.isEmpty()) return
+        context.closeByDataStore.edit { p ->
+            val current = (p[Keys.DEMO_ANSWERED_QUIZ_IDS] ?: "")
+                .split(",").filter { it.isNotBlank() && it !in questionIds }
+            p[Keys.DEMO_ANSWERED_QUIZ_IDS] = current.joinToString(",")
+        }
+    }
+
+    private fun encodeQuizRounds(rounds: List<CoupleQuizRound>): String {
+        val arr = JSONArray()
+        rounds.take(20).forEach { r ->
+            arr.put(
+                JSONObject()
+                    .put("id", r.id)
+                    .put("questionId", r.questionId)
+                    .put("category", r.category)
+                    .put("questionText", r.questionText)
+                    .put("options", JSONArray().apply { r.options.take(4).forEach { put(it) } })
+                    .put("starterUid", r.starterUid)
+                    .put("starterRole", r.starterRole.name)
+                    .put("starterName", r.starterName)
+                    .put("boyUid", r.boyUid)
+                    .put("boyAnswer", r.boyAnswer)
+                    .put("girlUid", r.girlUid)
+                    .put("girlAnswer", r.girlAnswer)
+                    .put("status", r.status.name)
+                    .put("createdAtMillis", r.createdAtMillis)
+                    .put("updatedAtMillis", r.updatedAtMillis)
+            )
+        }
+        return arr.toString()
+    }
+
+    private fun decodeQuizRounds(raw: String?): List<CoupleQuizRound> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val optArr = o.optJSONArray("options")
+                    val statusName = o.optString("status")
+                    add(
+                        CoupleQuizRound(
+                            id = o.optString("id"),
+                            questionId = o.optString("questionId"),
+                            category = o.optString("category", QuizCategory.THIS_OR_THAT.name),
+                            questionText = o.optString("questionText"),
+                            options = buildList {
+                                if (optArr != null) {
+                                    for (j in 0 until optArr.length()) {
+                                        val s = optArr.optString(j)
+                                        if (s.isNotBlank()) add(s)
+                                    }
+                                }
+                            },
+                            starterUid = o.optString("starterUid"),
+                            starterRole = parseRole(o.optString("starterRole"), PartnerRole.GIRL),
+                            starterName = o.optString("starterName"),
+                            boyUid = o.optString("boyUid"),
+                            boyAnswer = o.optString("boyAnswer"),
+                            girlUid = o.optString("girlUid"),
+                            girlAnswer = o.optString("girlAnswer"),
+                            status = QuizRoundStatus.entries.firstOrNull { it.name == statusName }
+                                ?: QuizRoundStatus.WAITING_FOR_PARTNER,
+                            createdAtMillis = o.optLong("createdAtMillis", 0L),
+                            updatedAtMillis = o.optLong("updatedAtMillis", 0L)
+                        )
+                    )
+                }
+            }.sortedByDescending { it.createdAtMillis }.take(20)
+        }.getOrDefault(emptyList())
     }
 
     suspend fun toggleDemoAlbumReaction(

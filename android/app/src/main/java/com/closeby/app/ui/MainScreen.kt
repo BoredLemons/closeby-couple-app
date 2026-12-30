@@ -61,7 +61,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.closeby.app.data.model.AppTab
 import com.closeby.app.data.model.CoupleRoomState
+import com.closeby.app.data.model.DrawGuessStatus
 import com.closeby.app.data.model.PartnerRole
+import com.closeby.app.data.model.QuizRoundStatus
 import com.closeby.app.ui.auth.FrontDoorLoginScreen
 import com.closeby.app.ui.chat.ChatDrawerOverlay
 import com.closeby.app.ui.chat.ChatPullTab
@@ -84,7 +86,9 @@ import com.closeby.app.ui.theme.CloseByThemeProvider
 import com.closeby.app.ui.theme.CloseByType
 import com.closeby.app.ui.theme.FloatingClayNavBar
 import com.closeby.app.ui.us.AlbumsDialog
+import com.closeby.app.ui.us.CoupleQuizDialog
 import com.closeby.app.ui.us.DrawGuessDialog
+import com.closeby.app.ui.us.PlayGamesHubDialog
 import com.closeby.app.ui.us.UsScreen
 import com.closeby.app.util.DateUtils
 import com.closeby.app.util.PairingCodeUtils
@@ -109,7 +113,14 @@ fun MainScreen(viewModel: MainViewModel) {
     val updateStatusText by viewModel.updateStatusText.collectAsStateWithLifecycle()
     val openPicDropModal by viewModel.openPicDropModal.collectAsStateWithLifecycle()
     val openDrawGuessModal by viewModel.openDrawGuessModal.collectAsStateWithLifecycle()
+    val openGamesHubModal by viewModel.openGamesHubModal.collectAsStateWithLifecycle()
+    val openCoupleQuizModal by viewModel.openCoupleQuizModal.collectAsStateWithLifecycle()
     val hasUnreadPicDrop by viewModel.hasUnreadPicDrop.collectAsStateWithLifecycle()
+    val hasPendingGameTurn = state.drawGuessRounds.any {
+        it.status == DrawGuessStatus.ACTIVE && it.drawerRole != state.myRole
+    } || state.quizRounds.any {
+        it.status == QuizRoundStatus.WAITING_FOR_PARTNER && it.starterRole != state.myRole
+    }
     val olderMoods by viewModel.olderMoods.collectAsStateWithLifecycle()
     val isLoadingOlderMoods by viewModel.isLoadingOlderMoods.collectAsStateWithLifecycle()
     val hasMoreOlderMoods by viewModel.hasMoreOlderMoods.collectAsStateWithLifecycle()
@@ -174,6 +185,8 @@ fun MainScreen(viewModel: MainViewModel) {
                         onOpenShelfFrame = { showShelfFrameModal = true },
                         onOpenPicDrop = viewModel::openPicDrop,
                         hasUnreadPicDrop = hasUnreadPicDrop,
+                        onOpenGamesHub = viewModel::openGamesHub,
+                        hasPendingGameTurn = hasPendingGameTurn,
                         onOpenLatteArtPhoto = { showLatteArtPhotoModal = true },
                         onOpenLatteArtNote = { showLatteArtNoteModal = true },
                         onOpenSettings = { showSettingsModal = true },
@@ -193,7 +206,9 @@ fun MainScreen(viewModel: MainViewModel) {
                     AppTab.US -> UsScreen(
                         state = state,
                         onOpenAlbums = { showAlbumsModal = true },
+                        onOpenGamesHub = viewModel::openGamesHub,
                         onOpenDrawGuess = viewModel::openDrawGuess,
+                        onOpenCoupleQuiz = viewModel::openCoupleQuiz,
                         onOpenAddMilestone = { showAddMilestoneModal = true },
                         onDeleteMilestone = viewModel::deleteMilestone,
                         onUpdateStartDate = viewModel::updateRelationshipStart,
@@ -361,6 +376,15 @@ fun MainScreen(viewModel: MainViewModel) {
                 )
             }
 
+            if (openGamesHubModal) {
+                PlayGamesHubDialog(
+                    state = state,
+                    onDismiss = viewModel::closeGamesHub,
+                    onOpenDrawGuess = viewModel::openDrawGuess,
+                    onOpenCoupleQuiz = viewModel::openCoupleQuiz
+                )
+            }
+
             if (openDrawGuessModal) {
                 DrawGuessDialog(
                     state = state,
@@ -368,6 +392,17 @@ fun MainScreen(viewModel: MainViewModel) {
                     onCreateRound = viewModel::createDrawGuessRound,
                     onSubmitGuess = viewModel::submitDrawGuess,
                     onDeleteRound = viewModel::deleteDrawGuessRound
+                )
+            }
+
+            if (openCoupleQuizModal) {
+                CoupleQuizDialog(
+                    state = state,
+                    onDismiss = viewModel::closeCoupleQuiz,
+                    onStartRound = viewModel::startCoupleQuizRound,
+                    onSubmitAnswer = viewModel::submitCoupleQuizAnswer,
+                    onDeleteRound = viewModel::deleteCoupleQuizRound,
+                    onResetCategory = viewModel::resetCoupleQuizCategory
                 )
             }
 
@@ -425,7 +460,8 @@ fun MainScreen(viewModel: MainViewModel) {
                 onToggleReaction = viewModel::toggleChatReaction,
                 onDeleteForMe = viewModel::deleteChatMessageForMe,
                 onRetryMessage = viewModel::retryChatMessage,
-                onSavePhotoToGallery = viewModel::saveChatPhotoToGallery
+                onSavePhotoToGallery = viewModel::saveChatPhotoToGallery,
+                onTakeOverChatDevice = viewModel::takeOverChatOnThisDevice
             )
         }
     }

@@ -30,7 +30,10 @@ import com.closeby.app.data.model.PartnerRole
 import com.closeby.app.data.model.PhotoSlot
 import com.closeby.app.data.model.PicDrop
 import com.closeby.app.data.model.PicDropCardColor
+import com.closeby.app.data.model.CoupleQuizRound
+import com.closeby.app.data.model.QuizCategory
 import com.closeby.app.data.model.ReactionType
+import com.closeby.app.data.quiz.CoupleQuizQuestion
 import com.closeby.app.data.repo.CloseByRepository
 import com.closeby.app.data.repo.PairingResult
 import com.closeby.app.data.update.AppUpdateInfo
@@ -90,6 +93,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _openDrawGuessModal = MutableStateFlow(false)
     val openDrawGuessModal: StateFlow<Boolean> = _openDrawGuessModal.asStateFlow()
+
+    private val _openGamesHubModal = MutableStateFlow(false)
+    val openGamesHubModal: StateFlow<Boolean> = _openGamesHubModal.asStateFlow()
+
+    private val _openCoupleQuizModal = MutableStateFlow(false)
+    val openCoupleQuizModal: StateFlow<Boolean> = _openCoupleQuizModal.asStateFlow()
 
     private val _hasUnreadPicDrop = MutableStateFlow(false)
     val hasUnreadPicDrop: StateFlow<Boolean> = _hasUnreadPicDrop.asStateFlow()
@@ -251,6 +260,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _selectedTab.value = AppTab.US
                 openDrawGuess()
             }
+            MainActivity.MODAL_COUPLE_QUIZ -> {
+                _selectedTab.value = AppTab.US
+                openCoupleQuiz()
+            }
             MainActivity.MODAL_CHAT -> {
                 openChatDrawer()
             }
@@ -344,17 +357,79 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun takeOverChatOnThisDevice() {
+        viewModelScope.launch {
+            chatRepo.takeOverChatOnThisDevice()
+            showToast("Live chat enabled on this device")
+        }
+    }
+
     override fun onCleared() {
         chatRepo.stopListeners()
         super.onCleared()
     }
 
     fun openDrawGuess() {
+        _openGamesHubModal.value = false
         _openDrawGuessModal.value = true
     }
 
     fun closeDrawGuess() {
         _openDrawGuessModal.value = false
+    }
+
+    fun openGamesHub() {
+        _openGamesHubModal.value = true
+    }
+
+    fun closeGamesHub() {
+        _openGamesHubModal.value = false
+    }
+
+    fun openCoupleQuiz() {
+        _openGamesHubModal.value = false
+        _openCoupleQuizModal.value = true
+    }
+
+    fun closeCoupleQuiz() {
+        _openCoupleQuizModal.value = false
+    }
+
+    fun startCoupleQuizRound(question: CoupleQuizQuestion, answer: String) {
+        viewModelScope.launch {
+            repo.startQuizRound(question, answer)
+                .onSuccess { showToast("Question sent! Waiting to reveal ✨") }
+                .onFailure { e -> showToast(e.message ?: "Failed to send question") }
+        }
+    }
+
+    fun submitCoupleQuizAnswer(round: CoupleQuizRound, answer: String) {
+        viewModelScope.launch {
+            repo.submitQuizAnswer(round, answer)
+                .onSuccess { isMatch ->
+                    showToast(if (isMatch) "It's a match! ✨" else "Answers revealed!")
+                }
+                .onFailure { e -> showToast(e.message ?: "Failed to submit answer") }
+        }
+    }
+
+    fun deleteCoupleQuizRound(roundId: String) {
+        viewModelScope.launch {
+            repo.deleteQuizRound(roundId)
+                .onSuccess { showToast("Quiz round deleted") }
+                .onFailure { e -> showToast(e.message ?: "Failed to delete round") }
+        }
+    }
+
+    fun resetCoupleQuizCategory(category: QuizCategory?) {
+        viewModelScope.launch {
+            repo.resetQuizCategoryProgress(category)
+                .onSuccess {
+                    val name = category?.label ?: "all quizzes"
+                    showToast("Reset progress for $name!")
+                }
+                .onFailure { e -> showToast(e.message ?: "Failed to reset deck") }
+        }
     }
 
     fun createDrawGuessRound(

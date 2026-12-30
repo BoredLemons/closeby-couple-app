@@ -23,7 +23,12 @@ Push-Location $androidDir
 try {
     if (-not $SkipBuild) {
         Write-Host "Building CloseBy v$versionName ($versionCode) [prod: Demo Mode disabled]..." -ForegroundColor Cyan
-        $env:JAVA_HOME = "C:\Users\Serenio\.jdks\corretto-17.0.4.1"
+        $jdkPath = if (Test-Path "E:\Dev\tools\jdks\corretto-17.0.4.1") {
+            "E:\Dev\tools\jdks\corretto-17.0.4.1"
+        } else {
+            "C:\Users\Serenio\.jdks\corretto-17.0.4.1"
+        }
+        $env:JAVA_HOME = $jdkPath
         .\gradlew.bat assembleDebug -PenableDemoMode=false
         if ($LASTEXITCODE -ne 0) { throw "Gradle assembleDebug failed." }
         Write-Host "APK ready at: $apkSource" -ForegroundColor Green

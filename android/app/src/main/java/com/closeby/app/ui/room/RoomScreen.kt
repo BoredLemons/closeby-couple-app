@@ -113,6 +113,8 @@ fun RoomScreen(
     onOpenShelfFrame: () -> Unit,
     onOpenPicDrop: () -> Unit,
     hasUnreadPicDrop: Boolean,
+    onOpenGamesHub: () -> Unit,
+    hasPendingGameTurn: Boolean,
     onOpenLatteArtPhoto: () -> Unit,
     onOpenLatteArtNote: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -204,25 +206,113 @@ fun RoomScreen(
                     )
                 }
 
-                // Fridge / Cabinet hitbox + 3D Clay Floating Note (left zone)
+                // Seamless Pastel Sage Mini-Fridge overlay (matches all 9 Day/Night scenes, laptop corner patched)
+                Image(
+                    painter = painterResource(
+                        if (isNight) R.drawable.prop_mini_fridge_night else R.drawable.prop_mini_fridge_day
+                    ),
+                    contentDescription = null,
+                    contentScale = ContentScale.FillBounds,
+                    modifier = Modifier
+                        .offset(x = roomWidth * 0.000f, y = roomHeight * 0.440f)
+                        .size(width = roomWidth * 0.188f, height = roomHeight * 0.340f)
+                        .zIndex(0.5f)
+                )
+
+                // Fridge hitbox (entire sage mini-fridge) + readable ClayFloatingNote pinned to its orange magnet
                 Box(
                     modifier = Modifier
-                        .offset(x = roomWidth * 0.025f, y = roomHeight * 0.56f)
-                        .size(width = roomWidth * 0.155f, height = roomHeight * 0.23f)
+                        .offset(x = roomWidth * 0.032f, y = roomHeight * 0.470f)
+                        .size(width = roomWidth * 0.130f, height = roomHeight * 0.295f)
+                        .zIndex(2f)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
                         ) { onOpenFridge() }
+                )
+                val fridgeNoteWidth = (roomWidth * 0.068f).coerceIn(86.dp, 98.dp)
+                ClayFloatingNote(
+                    text = state.fridgeNote.text,
+                    tiltDegrees = -2.2f,
+                    onClick = onOpenFridge,
+                    modifier = Modifier
+                        .offset(
+                            x = roomWidth * 0.1264f - fridgeNoteWidth / 2f,
+                            y = roomHeight * 0.5637f - 6.5.dp
+                        )
+                        .width(fridgeNoteWidth)
+                        .zIndex(3f)
+                )
+
+                // Seamless Wooden Game Box prop (foreground wood floor between rug & café chair)
+                Image(
+                    painter = painterResource(
+                        if (isNight) R.drawable.prop_game_box_night else R.drawable.prop_game_box_day
+                    ),
+                    contentDescription = null,
+                    contentScale = ContentScale.FillBounds,
+                    modifier = Modifier
+                        .offset(x = roomWidth * 0.642f, y = roomHeight * 0.780f)
+                        .size(width = roomWidth * 0.126f, height = roomHeight * 0.180f)
+                        .zIndex(0.5f)
+                )
+                Box(
+                    modifier = Modifier
+                        .offset(x = roomWidth * 0.642f, y = roomHeight * 0.780f)
+                        .size(width = roomWidth * 0.126f, height = roomHeight * 0.180f)
+                        .zIndex(3f)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { onOpenGamesHub() }
                 ) {
-                    ClayFloatingNote(
-                        text = state.fridgeNote.text,
-                        tiltDegrees = -3.2f,
-                        onClick = onOpenFridge,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .offset(x = (-6).dp, y = (-8).dp)
-                            .width(98.dp)
-                    )
+                    if (hasPendingGameTurn) {
+                        val gamePulse = rememberInfiniteTransition(label = "gameBoxTurn")
+                        val gameHaloScale by gamePulse.animateFloat(
+                            initialValue = 1f,
+                            targetValue = 1.45f,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(durationMillis = 1800, easing = LinearEasing),
+                                repeatMode = RepeatMode.Restart
+                            ),
+                            label = "gameBoxHaloScale"
+                        )
+                        val gameHaloAlpha by gamePulse.animateFloat(
+                            initialValue = 0.55f,
+                            targetValue = 0.05f,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(durationMillis = 1800, easing = LinearEasing),
+                                repeatMode = RepeatMode.Restart
+                            ),
+                            label = "gameBoxHaloAlpha"
+                        )
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .offset(x = (-10).dp, y = 6.dp)
+                                .size(12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .graphicsLayer {
+                                        scaleX = gameHaloScale
+                                        scaleY = gameHaloScale
+                                        alpha = gameHaloAlpha
+                                    }
+                                    .clip(CircleShape)
+                                    .background(colors.coral)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(12.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.coral)
+                                    .border(1.5.dp, Color(0xFFFFFBF5), CircleShape)
+                            )
+                        }
+                    }
                 }
 
                 val photoNightFilter = if (isNight) {

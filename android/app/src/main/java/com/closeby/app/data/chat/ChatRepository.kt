@@ -2,6 +2,7 @@ package com.closeby.app.data.chat
 
 import android.content.Context
 import android.net.Uri
+import com.closeby.app.BuildConfig
 import com.closeby.app.data.model.CoupleRoomState
 import com.closeby.app.data.model.PartnerRole
 import com.closeby.app.notifications.CloseByNotifications
@@ -45,9 +46,12 @@ class ChatRepository(private val context: Context) {
     private var activeIsDemo: Boolean = false
     private var partnerPublicKeyB64: String = ""
     private var partnerKeyId: String = ""
+    private var partnerUidCached: String = ""
     private var lastPublishedKeyId: String = ""
     private var isDrawerOpen: Boolean = false
     private var pendingRetryMessageId: String? = null
+    private var devKeyGuarded: Boolean = false
+    private val myDeviceId: String by lazy { crypto.getOrCreateDeviceId() }
 
     private var relayListener: ListenerRegistration? = null
     private var signalListener: ListenerRegistration? = null
@@ -83,6 +87,7 @@ class ChatRepository(private val context: Context) {
 
         if (isDemo) {
             stopListeners()
+            devKeyGuarded = false
             scope.launch {
                 seedDemoMessagesIfNeeded()
                 refreshLocalState(DEMO_THREAD_KEY, isDemo = true, isE2eeReady = true, safetyCode = DEMO_SAFETY_CODE)
@@ -95,7 +100,7 @@ class ChatRepository(private val context: Context) {
         }
 
         scope.launch {
-            publishMyPublicKeyIfNeeded()
+            evaluateDevGuardAndPublishKey(roomState.coupleId, roomState.me.uid)
             cleanupExpiredDriveRelays()
             refreshLocalState(
                 threadKey = activeCoupleId,
@@ -144,6 +149,82 @@ class ChatRepository(private val context: Context) {
         _state.value = _state.value.copy(uploadProgressByMsgId = current)
     }
 
+    suspend fun takeOverChatOnThisDevice() {
+        if (activeIsDemo || activeCoupleId.isBlank()) return
+        dbHelper.setMeta(devTakeoverMetaKey(activeCoupleId), "approved")
+        devKeyGuarded = false
+        publishMyPublicKeyIfNeeded(force = true)
+        startListeners(activeCoupleId)
+        refreshCurrentState()
+    }
+
+    private fun devTakeoverMetaKey(coupleId: String): String = "dev_chat_takeover_$coupleId"
+
+    private fun partnerRingMetaKey(coupleId: String): String = "partner_keys_ring_$coupleId"
+
+    private fun photoRelayMetaKey(msgId: String): String = "photo_relay_meta_$msgId"
+
+    private fun isRemoteKeyOwnedByAnotherDevice(remoteKeyId: String, remoteDeviceId: String, myKeyId: String): Boolean {
+        if (!BuildConfig.ENABLE_DEMO_MODE) return false
+        if (activeCoupleId.isBlank()) return false
+        if (dbHelper.getMeta(devTakeoverMetaKey(activeCoupleId)) == "approved") return false
+        if (remoteKeyId.isBlank()) return false
+        return if (remoteDeviceId.isBlank()) {
+            remoteKeyId != myKeyId
+        } else {
+            remoteDeviceId != myDeviceId
+        }
+    }
+
+    private suspend fun evaluateDevGuardAndPublishKey(coupleId: String, myUid: String) {
+        val fs = firestore ?: return
+        if (coupleId.isBlank() || myUid.isBlank()) return
+        val myPubInfo = runCatching { crypto.getOrCreatePublicKeyInfo() }.getOrElse { return }
+        if (BuildConfig.ENABLE_DEMO_MODE) {
+            val myDoc = runCatching {
+                fs.collection("couples").document(coupleId)
+                    .collection("members").document(myUid).get().await()
+            }.getOrNull()
+            val remoteKeyId = myDoc?.getString("chatKeyId").orEmpty()
+            val remoteDeviceId = myDoc?.getString("chatDeviceId").orEmpty()
+            if (isRemoteKeyOwnedByAnotherDevice(remoteKeyId, remoteDeviceId, myPubInfo.keyId)) {
+                devKeyGuarded = true
+                refreshCurrentState()
+                return
+            }
+        }
+        devKeyGuarded = false
+        publishMyPublicKeyIfNeeded()
+    }
+
+    private fun loadPartnerKeyRing(coupleId: String): LinkedHashMap<String, String> {
+        val map = LinkedHashMap<String, String>()
+        val raw = dbHelper.getMeta(partnerRingMetaKey(coupleId)).orEmpty()
+        if (raw.isBlank()) return map
+        runCatching {
+            val obj = JSONObject(raw)
+            obj.keys().forEach { key ->
+                val value = obj.optString(key)
+                if (key.isNotBlank() && value.isNotBlank()) map[key] = value
+            }
+        }
+        return map
+    }
+
+    private fun upsertPartnerKeyInRing(coupleId: String, keyId: String, pubKeyB64: String) {
+        if (coupleId.isBlank() || keyId.isBlank() || pubKeyB64.isBlank()) return
+        val ring = loadPartnerKeyRing(coupleId)
+        ring.remove(keyId)
+        ring[keyId] = pubKeyB64
+        while (ring.size > MAX_PARTNER_KEY_RING_SIZE) {
+            val oldest = ring.keys.firstOrNull() ?: break
+            ring.remove(oldest)
+        }
+        val obj = JSONObject()
+        ring.forEach { (k, v) -> obj.put(k, v) }
+        dbHelper.setMeta(partnerRingMetaKey(coupleId), obj.toString())
+    }
+
     private fun startListeners(coupleId: String) {
         stopListeners()
         val fs = firestore ?: return
@@ -152,10 +233,29 @@ class ChatRepository(private val context: Context) {
             .collection("members")
             .addSnapshotListener { snapshot, _ ->
                 if (snapshot == null) return@addSnapshotListener
+                val myDoc = snapshot.documents.firstOrNull { it.id == activeMyUid }
+                val myPubInfo = runCatching { crypto.getOrCreatePublicKeyInfo() }.getOrNull()
+                if (myDoc != null && myPubInfo != null) {
+                    val remoteMyKeyId = myDoc.getString("chatKeyId").orEmpty()
+                    val remoteMyDeviceId = myDoc.getString("chatDeviceId").orEmpty()
+                    val guarded = isRemoteKeyOwnedByAnotherDevice(remoteMyKeyId, remoteMyDeviceId, myPubInfo.keyId)
+                    val guardChanged = guarded != devKeyGuarded
+                    devKeyGuarded = guarded
+                    if (!guarded && (remoteMyKeyId != myPubInfo.keyId || remoteMyDeviceId != myDeviceId)) {
+                        scope.launch { publishMyPublicKeyIfNeeded(force = true) }
+                    } else if (guardChanged) {
+                        refreshCurrentState()
+                    }
+                }
+
                 val partnerDoc = snapshot.documents.firstOrNull { it.id != activeMyUid }
+                if (partnerDoc != null) {
+                    partnerUidCached = partnerDoc.id
+                }
                 val newPubKey = partnerDoc?.getString("chatPublicKey").orEmpty()
                 val newKeyId = partnerDoc?.getString("chatKeyId").orEmpty()
                 if (newPubKey.isNotBlank() && newKeyId.isNotBlank()) {
+                    upsertPartnerKeyInRing(coupleId, newKeyId, newPubKey)
                     val prevKeyId = dbHelper.getMeta("partner_key_id_$coupleId").orEmpty()
                     if (prevKeyId.isNotBlank() && prevKeyId != newKeyId) {
                         insertSystemNotice(coupleId, "Security key updated")
@@ -179,6 +279,7 @@ class ChatRepository(private val context: Context) {
             .addSnapshotListener { snapshot, _ ->
                 if (snapshot == null) return@addSnapshotListener
                 scope.launch {
+                    if (devKeyGuarded) return@launch
                     for (doc in snapshot.documents) {
                         val msgId = doc.id
                         val senderUid = doc.getString("senderUid").orEmpty()
@@ -203,6 +304,7 @@ class ChatRepository(private val context: Context) {
             .addSnapshotListener { snapshot, _ ->
                 if (snapshot == null) return@addSnapshotListener
                 scope.launch {
+                    if (devKeyGuarded) return@launch
                     for (doc in snapshot.documents) {
                         val senderUid = doc.getString("senderUid").orEmpty()
                         if (senderUid == activeMyUid) continue
@@ -215,6 +317,7 @@ class ChatRepository(private val context: Context) {
                             "REACTION" -> if (emoji.isNotBlank()) {
                                 dbHelper.applyReaction(targetMsgId, emoji, active = active, isMine = false)
                             }
+                            "RESEND_REQUEST" -> handleResendRequest(coupleId, senderUid, targetMsgId, emoji)
                         }
                         runCatching { doc.reference.delete().await() }
                         refreshCurrentState()
@@ -223,14 +326,16 @@ class ChatRepository(private val context: Context) {
             }
     }
 
-    private suspend fun publishMyPublicKeyIfNeeded() {
+    private suspend fun publishMyPublicKeyIfNeeded(force: Boolean = false) {
         val fs = firestore ?: return
         if (activeCoupleId.isBlank() || activeMyUid.isBlank()) return
-        val pubInfo = crypto.getOrCreatePublicKeyInfo()
-        if (lastPublishedKeyId == pubInfo.keyId) return
+        if (devKeyGuarded) return
+        val pubInfo = runCatching { crypto.getOrCreatePublicKeyInfo() }.getOrElse { return }
+        if (!force && lastPublishedKeyId == pubInfo.keyId) return
         val payload = mapOf(
             "chatPublicKey" to pubInfo.publicKeyB64,
             "chatKeyId" to pubInfo.keyId,
+            "chatDeviceId" to myDeviceId,
             "chatKeyUpdatedAtMillis" to System.currentTimeMillis()
         )
         runCatching {
@@ -242,12 +347,165 @@ class ChatRepository(private val context: Context) {
         }
     }
 
+    private suspend fun fetchFreshPartnerKey(coupleId: String, partnerUidHint: String): Pair<String, String>? {
+        val fs = firestore ?: return null
+        val doc = if (partnerUidHint.isNotBlank()) {
+            runCatching {
+                fs.collection("couples").document(coupleId)
+                    .collection("members").document(partnerUidHint).get().await()
+            }.getOrNull()
+        } else {
+            runCatching {
+                fs.collection("couples").document(coupleId)
+                    .collection("members").get().await()
+                    .documents.firstOrNull { it.id != activeMyUid }
+            }.getOrNull()
+        } ?: return null
+        if (doc.id != activeMyUid) partnerUidCached = doc.id
+        val pub = doc.getString("chatPublicKey").orEmpty()
+        val keyId = doc.getString("chatKeyId").orEmpty()
+        if (pub.isBlank() || keyId.isBlank()) return null
+        upsertPartnerKeyInRing(coupleId, keyId, pub)
+        partnerPublicKeyB64 = pub
+        partnerKeyId = keyId
+        return keyId to pub
+    }
+
+    private suspend fun sendResendRequestIfNeeded(coupleId: String, msgId: String, myKeyId: String) {
+        val fs = firestore ?: return
+        val markerKey = "resend_req_${msgId}_$myKeyId"
+        if (dbHelper.getMeta(markerKey) == "sent") return
+        val signal = mapOf(
+            "senderUid" to activeMyUid,
+            "targetMsgId" to msgId,
+            "type" to "RESEND_REQUEST",
+            "emoji" to myKeyId.take(16),
+            "active" to true,
+            "createdAtMillis" to System.currentTimeMillis()
+        )
+        val ok = runCatching {
+            fs.collection("couples").document(coupleId)
+                .collection("chatSignals")
+                .add(signal)
+                .await()
+        }.isSuccess
+        if (ok) {
+            dbHelper.setMeta(markerKey, "sent")
+        }
+    }
+
+    private suspend fun handleResendRequest(
+        coupleId: String,
+        requesterUid: String,
+        targetMsgId: String,
+        requestedKeyId: String
+    ) {
+        val fs = firestore ?: return
+        if (targetMsgId.isBlank() || devKeyGuarded) return
+        val localMsg = dbHelper.getMessageById(targetMsgId) ?: return
+        if (!localMsg.isMine || localMsg.type == ChatMessageType.SYSTEM) return
+
+        val myPubInfo = runCatching { crypto.getOrCreatePublicKeyInfo() }.getOrElse { return }
+        val fresh = fetchFreshPartnerKey(coupleId, requesterUid) ?: return
+        val targetKeyId = fresh.first
+        val targetPubB64 = fresh.second
+        if (requestedKeyId.isNotBlank() && targetKeyId != requestedKeyId) {
+            // Partner doc not updated to requester's latest key yet; wait for their next publish/signal
+            return
+        }
+
+        val relayRef = fs.collection("couples").document(coupleId)
+            .collection("chatRelay").document(targetMsgId)
+        val existingRelay = runCatching { relayRef.get().await() }.getOrNull() ?: return
+        if (!existingRelay.exists() || existingRelay.getString("status") != "SENT") return
+
+        val payloadJson = if (localMsg.type == ChatMessageType.PHOTO) {
+            val cachedMetaRaw = dbHelper.getMeta(photoRelayMetaKey(targetMsgId))
+            val metaObj = if (!cachedMetaRaw.isNullOrBlank()) {
+                runCatching { JSONObject(cachedMetaRaw) }.getOrNull()
+            } else null
+            val driveFileId = metaObj?.optString("driveFileId").orEmpty()
+            val photoKeyB64 = metaObj?.optString("photoKeyB64").orEmpty()
+            val photoIvB64 = metaObj?.optString("photoIvB64").orEmpty()
+            if (driveFileId.isBlank() || photoKeyB64.isBlank() || photoIvB64.isBlank()) {
+                // Fallback: re-upload from local photo file if a silent Drive token is available
+                val file = File(localMsg.localPhotoPath)
+                if (!file.exists()) return
+                val auth = DrivePhotoRelay.authorizeDrive(appContext)
+                if (auth !is DriveAuthResult.Authorized) return
+                val bytes = withContext(Dispatchers.IO) { file.readBytes() }
+                val uploaded = runCatching {
+                    DrivePhotoRelay.uploadEncryptedPhoto(
+                        accessToken = auth.accessToken,
+                        messageId = targetMsgId,
+                        rawPhotoBytes = bytes
+                    )
+                }.getOrNull() ?: return
+                dbHelper.addPendingDriveRelay(targetMsgId, uploaded.fileId, System.currentTimeMillis())
+                dbHelper.setMeta(
+                    photoRelayMetaKey(targetMsgId),
+                    JSONObject()
+                        .put("driveFileId", uploaded.fileId)
+                        .put("photoKeyB64", uploaded.photoKeyB64)
+                        .put("photoIvB64", uploaded.photoIvB64)
+                        .toString()
+                )
+                JSONObject()
+                    .put("text", localMsg.text)
+                    .put("driveFileId", uploaded.fileId)
+                    .put("photoKeyB64", uploaded.photoKeyB64)
+                    .put("photoIvB64", uploaded.photoIvB64)
+                    .put("mimeType", localMsg.photoMimeType.ifBlank { "image/jpeg" })
+                    .put("byteSize", uploaded.byteSize)
+                    .put("replyToId", localMsg.replyToId)
+                    .put("replyToAuthor", localMsg.replyToAuthor)
+                    .put("replyToPreview", localMsg.replyToPreview)
+            } else {
+                JSONObject()
+                    .put("text", localMsg.text)
+                    .put("driveFileId", driveFileId)
+                    .put("photoKeyB64", photoKeyB64)
+                    .put("photoIvB64", photoIvB64)
+                    .put("mimeType", localMsg.photoMimeType.ifBlank { "image/jpeg" })
+                    .put("byteSize", localMsg.photoByteSize)
+                    .put("replyToId", localMsg.replyToId)
+                    .put("replyToAuthor", localMsg.replyToAuthor)
+                    .put("replyToPreview", localMsg.replyToPreview)
+            }
+        } else {
+            JSONObject()
+                .put("text", localMsg.text)
+                .put("replyToId", localMsg.replyToId)
+                .put("replyToAuthor", localMsg.replyToAuthor)
+                .put("replyToPreview", localMsg.replyToPreview)
+        }
+
+        runCatching {
+            val sharedKey = crypto.deriveSharedKey(targetPubB64, coupleId)
+            val encrypted = ChatCryptoCore.encryptAesGcm(sharedKey, payloadJson.toString().toByteArray(Charsets.UTF_8))
+            val now = maxOf(
+                System.currentTimeMillis(),
+                (existingRelay.getLong("updatedAtMillis") ?: 0L) + 1L
+            )
+            relayRef.update(
+                mapOf(
+                    "ciphertextB64" to Base64.getEncoder().encodeToString(encrypted.ciphertext),
+                    "ivB64" to Base64.getEncoder().encodeToString(encrypted.iv),
+                    "senderKeyId" to myPubInfo.keyId,
+                    "recipientKeyId" to targetKeyId,
+                    "updatedAtMillis" to now
+                )
+            ).await()
+        }
+    }
+
     private suspend fun handleIncomingRelayDoc(
         coupleId: String,
         msgId: String,
         data: Map<String, Any>,
         isForeground: Boolean
     ) {
+        if (devKeyGuarded) return
         val fs = firestore ?: return
         val ref = fs.collection("couples").document(coupleId).collection("chatRelay").document(msgId)
         val senderUid = data["senderUid"] as? String ?: return
@@ -259,82 +517,130 @@ class ChatRepository(private val context: Context) {
         }.getOrDefault(ChatMessageType.TEXT)
         val ciphertextB64 = data["ciphertextB64"] as? String ?: return
         val ivB64 = data["ivB64"] as? String ?: return
+        val docSenderKeyId = data["senderKeyId"] as? String ?: ""
+        val docRecipientKeyId = data["recipientKeyId"] as? String ?: ""
         val createdAt = (data["createdAtMillis"] as? Number)?.toLong() ?: System.currentTimeMillis()
 
-        if (!dbHelper.hasMessage(msgId)) {
-            if (partnerPublicKeyB64.isBlank()) {
-                val memberSnap = runCatching {
-                    fs.collection("couples").document(coupleId).collection("members").document(senderUid).get().await()
-                }.getOrNull()
-                partnerPublicKeyB64 = memberSnap?.getString("chatPublicKey").orEmpty()
-                partnerKeyId = memberSnap?.getString("chatKeyId").orEmpty()
-            }
+        // If Keystore is transiently unavailable (e.g., locked screen), defer cleanly without ACKing
+        val myPubInfo = runCatching { crypto.getOrCreatePublicKeyInfo() }.getOrElse { return }
+        val myKeyPair = runCatching { crypto.getOrCreateKeyPair() }.getOrElse { return }
 
-            val message = runCatching {
-                val sharedKey = crypto.deriveSharedKey(partnerPublicKeyB64, coupleId)
-                val decrypted = ChatCryptoCore.decryptAesGcm(
-                    sharedKey,
-                    Base64.getDecoder().decode(ciphertextB64),
-                    Base64.getDecoder().decode(ivB64)
-                )
-                val json = JSONObject(String(decrypted, Charsets.UTF_8))
-                val localPhotoPath = if (type == ChatMessageType.PHOTO) {
-                    val fileId = json.getString("driveFileId")
-                    val photoKeyB64 = json.getString("photoKeyB64")
-                    val photoIvB64 = json.getString("photoIvB64")
-                    val mimeType = json.optString("mimeType", "image/jpeg")
-                    val file = DrivePhotoRelay.downloadAndDecryptPhoto(
-                        appContext,
-                        fileId,
-                        photoKeyB64,
-                        photoIvB64,
-                        msgId,
-                        mimeType
+        val existing = dbHelper.getMessageById(msgId)
+        if (existing != null && !existing.decryptFailed) {
+            val ackStatus = if (isForeground && isDrawerOpen) "READ" else "DELIVERED"
+            runCatching {
+                ref.update(
+                    mapOf(
+                        "status" to ackStatus,
+                        "updatedAtMillis" to System.currentTimeMillis()
                     )
-                    file.absolutePath
-                } else ""
-
-                ChatMessage(
-                    id = msgId,
-                    senderUid = senderUid,
-                    senderRole = senderRole,
-                    isMine = false,
-                    type = type,
-                    text = json.optString("text", ""),
-                    replyToId = json.optString("replyToId", ""),
-                    replyToAuthor = json.optString("replyToAuthor", ""),
-                    replyToPreview = json.optString("replyToPreview", ""),
-                    localPhotoPath = localPhotoPath,
-                    photoMimeType = json.optString("mimeType", ""),
-                    photoByteSize = json.optLong("byteSize", 0L),
-                    status = if (isForeground && isDrawerOpen) ChatDeliveryStatus.READ else ChatDeliveryStatus.DELIVERED,
-                    createdAtMillis = createdAt,
-                    isUnread = !(isForeground && isDrawerOpen),
-                    decryptFailed = false
-                )
-            }.getOrElse {
-                ChatMessage(
-                    id = msgId,
-                    senderUid = senderUid,
-                    senderRole = senderRole,
-                    isMine = false,
-                    type = type,
-                    text = "Unable to decrypt message (key changed)",
-                    status = ChatDeliveryStatus.DELIVERED,
-                    createdAtMillis = createdAt,
-                    isUnread = !(isForeground && isDrawerOpen),
-                    decryptFailed = true
-                )
+                ).await()
             }
-
-            dbHelper.insertOrReplace(coupleId, message)
-            if (!isForeground || !isDrawerOpen) {
-                CloseByNotifications.showChatAlert(appContext, activePartnerName)
-            }
-            refreshCurrentState()
+            return
         }
 
-        // Acknowledge delivery so sender permanently deletes Drive .enc blob + Firestore relay doc
+        // Key-ID mismatch on recipient side -> publish our current key & request automatic resend (do NOT ACK)
+        if (docRecipientKeyId.isNotBlank() && docRecipientKeyId != myPubInfo.keyId) {
+            publishMyPublicKeyIfNeeded(force = true)
+            sendResendRequestIfNeeded(coupleId, msgId, myPubInfo.keyId)
+            return
+        }
+
+        val cipherBytes = runCatching { Base64.getDecoder().decode(ciphertextB64) }.getOrNull() ?: return
+        val ivBytes = runCatching { Base64.getDecoder().decode(ivB64) }.getOrNull() ?: return
+
+        // Build ordered candidate partner public keys from ring (and force-fetch if senderKeyId unseen)
+        var ring = loadPartnerKeyRing(coupleId)
+        if ((docSenderKeyId.isNotBlank() && docSenderKeyId !in ring) || partnerPublicKeyB64.isBlank()) {
+            fetchFreshPartnerKey(coupleId, senderUid)
+            ring = loadPartnerKeyRing(coupleId)
+        }
+        val orderedPubKeys = buildList {
+            if (docSenderKeyId.isNotBlank()) ring[docSenderKeyId]?.let { add(it) }
+            if (partnerPublicKeyB64.isNotBlank()) add(partnerPublicKeyB64)
+            ring.values.forEach { add(it) }
+        }.distinct().mapNotNull { b64 ->
+            runCatching { Base64.getDecoder().decode(b64) }.getOrNull()
+        }
+
+        var decryptedBytes = ChatCryptoCore.tryDecryptWithKeys(
+            myPrivateKey = myKeyPair.private,
+            candidatePartnerPubKeys = orderedPubKeys,
+            coupleId = coupleId,
+            myKeyId = myPubInfo.keyId,
+            ciphertext = cipherBytes,
+            iv = ivBytes
+        )
+        if (decryptedBytes == null) {
+            // One more fresh Firestore fetch of sender's member doc before giving up and requesting resend
+            val fresh = fetchFreshPartnerKey(coupleId, senderUid)
+            if (fresh != null) {
+                val freshBytes = runCatching { Base64.getDecoder().decode(fresh.second) }.getOrNull()
+                if (freshBytes != null) {
+                    decryptedBytes = ChatCryptoCore.tryDecryptWithKeys(
+                        myPrivateKey = myKeyPair.private,
+                        candidatePartnerPubKeys = listOf(freshBytes),
+                        coupleId = coupleId,
+                        myKeyId = myPubInfo.keyId,
+                        ciphertext = cipherBytes,
+                        iv = ivBytes
+                    )
+                }
+            }
+        }
+        if (decryptedBytes == null) {
+            // Do NOT save a failed bubble and do NOT ACK DELIVERED — request automatic E2EE resend instead
+            sendResendRequestIfNeeded(coupleId, msgId, myPubInfo.keyId)
+            return
+        }
+
+        val json = runCatching { JSONObject(String(decryptedBytes, Charsets.UTF_8)) }.getOrNull() ?: return
+        val localPhotoPath = if (type == ChatMessageType.PHOTO) {
+            val downloaded = runCatching {
+                val fileId = json.getString("driveFileId")
+                val photoKeyB64 = json.getString("photoKeyB64")
+                val photoIvB64 = json.getString("photoIvB64")
+                val mimeType = json.optString("mimeType", "image/jpeg")
+                DrivePhotoRelay.downloadAndDecryptPhoto(
+                    appContext,
+                    fileId,
+                    photoKeyB64,
+                    photoIvB64,
+                    msgId,
+                    mimeType
+                ).absolutePath
+            }.getOrNull()
+            // Transient photo download failure: do NOT ACK or overwrite as decryptFailed; retry next sync
+            if (downloaded.isNullOrBlank()) return
+            downloaded
+        } else ""
+
+        val message = ChatMessage(
+            id = msgId,
+            senderUid = senderUid,
+            senderRole = senderRole,
+            isMine = false,
+            type = type,
+            text = json.optString("text", ""),
+            replyToId = json.optString("replyToId", ""),
+            replyToAuthor = json.optString("replyToAuthor", ""),
+            replyToPreview = json.optString("replyToPreview", ""),
+            localPhotoPath = localPhotoPath,
+            photoMimeType = json.optString("mimeType", ""),
+            photoByteSize = json.optLong("byteSize", 0L),
+            status = if (isForeground && isDrawerOpen) ChatDeliveryStatus.READ else ChatDeliveryStatus.DELIVERED,
+            createdAtMillis = createdAt,
+            isUnread = !(isForeground && isDrawerOpen),
+            decryptFailed = false
+        )
+
+        dbHelper.insertOrReplace(coupleId, message)
+        if (!isForeground || !isDrawerOpen) {
+            CloseByNotifications.showChatAlert(appContext, activePartnerName)
+        }
+        refreshCurrentState()
+
+        // Acknowledge delivery ONLY after decrypt (+ Drive download) succeeded
         val ackStatus = if (isForeground && isDrawerOpen) "READ" else "DELIVERED"
         runCatching {
             ref.update(
@@ -357,6 +663,7 @@ class ChatRepository(private val context: Context) {
                 }
             }
         }
+        dbHelper.deleteMeta(photoRelayMetaKey(msgId))
         runCatching {
             firestore?.collection("couples")?.document(coupleId)
                 ?.collection("chatRelay")?.document(msgId)
@@ -409,6 +716,12 @@ class ChatRepository(private val context: Context) {
         }
 
         val fs = firestore ?: return
+        if (devKeyGuarded) {
+            _state.value = _state.value.copy(
+                errorMessage = "Tap 'Use here' above to enable live chat on this dev build."
+            )
+            return
+        }
         if (partnerPublicKeyB64.isBlank()) {
             _state.value = _state.value.copy(
                 errorMessage = "Waiting for $activePartnerName to open CloseBy once to exchange encryption keys."
@@ -533,6 +846,12 @@ class ChatRepository(private val context: Context) {
         }
 
         val fs = firestore ?: return
+        if (devKeyGuarded) {
+            _state.value = _state.value.copy(
+                errorMessage = "Tap 'Use here' above to enable live chat on this dev build."
+            )
+            return
+        }
         if (partnerPublicKeyB64.isBlank()) {
             _state.value = _state.value.copy(
                 errorMessage = "Waiting for $activePartnerName to open CloseBy once to exchange encryption keys."
@@ -625,6 +944,14 @@ class ChatRepository(private val context: Context) {
             onProgress = { progress -> setUploadProgress(msgId, progress) }
         )
         dbHelper.addPendingDriveRelay(msgId, upload.fileId, System.currentTimeMillis())
+        dbHelper.setMeta(
+            photoRelayMetaKey(msgId),
+            JSONObject()
+                .put("driveFileId", upload.fileId)
+                .put("photoKeyB64", upload.photoKeyB64)
+                .put("photoIvB64", upload.photoIvB64)
+                .toString()
+        )
 
         val payloadJson = JSONObject()
             .put("text", caption)
@@ -668,6 +995,12 @@ class ChatRepository(private val context: Context) {
             return
         }
         val fs = firestore ?: return
+        if (devKeyGuarded) {
+            _state.value = _state.value.copy(
+                errorMessage = "Tap 'Use here' above to enable live chat on this dev build."
+            )
+            return
+        }
         if (partnerPublicKeyB64.isBlank()) {
             _state.value = _state.value.copy(
                 errorMessage = "Waiting for $activePartnerName to open CloseBy once to exchange encryption keys."
@@ -858,9 +1191,27 @@ class ChatRepository(private val context: Context) {
         val memberSnap = runCatching {
             fs.collection("couples").document(coupleId).collection("members").get().await()
         }.getOrNull() ?: return
+        val myDoc = memberSnap.documents.firstOrNull { it.id == myUid }
+        val myPubInfo = runCatching { crypto.getOrCreatePublicKeyInfo() }.getOrElse { return }
+        if (myDoc != null) {
+            val remoteMyKeyId = myDoc.getString("chatKeyId").orEmpty()
+            val remoteMyDeviceId = myDoc.getString("chatDeviceId").orEmpty()
+            if (isRemoteKeyOwnedByAnotherDevice(remoteMyKeyId, remoteMyDeviceId, myPubInfo.keyId)) {
+                devKeyGuarded = true
+                return
+            }
+        }
+        devKeyGuarded = false
+
         val partnerDoc = memberSnap.documents.firstOrNull { it.id != myUid }
+        if (partnerDoc != null) {
+            partnerUidCached = partnerDoc.id
+        }
         partnerPublicKeyB64 = partnerDoc?.getString("chatPublicKey").orEmpty()
         partnerKeyId = partnerDoc?.getString("chatKeyId").orEmpty()
+        if (partnerPublicKeyB64.isNotBlank() && partnerKeyId.isNotBlank()) {
+            upsertPartnerKeyInRing(coupleId, partnerKeyId, partnerPublicKeyB64)
+        }
 
         val relaySnap = runCatching {
             fs.collection("couples").document(coupleId).collection("chatRelay").get().await()
@@ -879,6 +1230,26 @@ class ChatRepository(private val context: Context) {
                 )
                 cleanupDriveAndRelay(coupleId, doc.id)
             }
+        }
+
+        val signalSnap = runCatching {
+            fs.collection("couples").document(coupleId).collection("chatSignals").get().await()
+        }.getOrNull() ?: return
+        for (doc in signalSnap.documents) {
+            val senderUid = doc.getString("senderUid").orEmpty()
+            if (senderUid == myUid) continue
+            val targetMsgId = doc.getString("targetMsgId").orEmpty()
+            val type = doc.getString("type").orEmpty()
+            val emoji = doc.getString("emoji").orEmpty()
+            val active = doc.getBoolean("active") ?: false
+            when (type) {
+                "READ" -> dbHelper.updateStatus(targetMsgId, ChatDeliveryStatus.READ)
+                "REACTION" -> if (emoji.isNotBlank()) {
+                    dbHelper.applyReaction(targetMsgId, emoji, active = active, isMine = false)
+                }
+                "RESEND_REQUEST" -> handleResendRequest(coupleId, senderUid, targetMsgId, emoji)
+            }
+            runCatching { doc.reference.delete().await() }
         }
     }
 
@@ -997,12 +1368,14 @@ class ChatRepository(private val context: Context) {
             unreadCount = unreadCount,
             safetyCode = safetyCode,
             isE2eeReady = isE2eeReady,
+            isDevKeyGuarded = devKeyGuarded,
             isDemoMode = isDemo
         )
     }
 
     companion object {
         private const val DEMO_THREAD_KEY = "demo"
+        private const val MAX_PARTNER_KEY_RING_SIZE = 4
         private const val SEVEN_DAYS_MILLIS = 7L * 24L * 60L * 60L * 1000L
         private const val DEMO_SAFETY_CODE = "4821 • 9034 • 1765\n6208 • 3391 • 7540"
     }

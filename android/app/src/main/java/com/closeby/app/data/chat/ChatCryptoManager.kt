@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.io.File
+import java.util.UUID
 import java.security.KeyFactory
 import java.security.KeyPair
 import java.security.KeyPairGenerator
@@ -153,6 +154,36 @@ object ChatCryptoCore {
         return byteSize in 1L..ChatUiState.MAX_PHOTO_BYTES
     }
 
+    /**
+     * Tries candidate partner public keys in order (for key-rotation overlap).
+     * Returns decrypted plaintext bytes on first match, or null if none succeed.
+     */
+    fun tryDecryptWithKeys(
+        myPrivateKey: PrivateKey,
+        candidatePartnerPubKeys: List<ByteArray>,
+        coupleId: String,
+        myKeyId: String,
+        ciphertext: ByteArray,
+        iv: ByteArray,
+        aad: ByteArray? = null
+    ): ByteArray? {
+        for (partnerPubBytes in candidatePartnerPubKeys) {
+            val decrypted = runCatching {
+                val partnerKeyId = computeKeyId(partnerPubBytes)
+                val sharedKey = deriveSharedKey(
+                    myPrivateKey = myPrivateKey,
+                    partnerPublicKeyBytes = partnerPubBytes,
+                    coupleId = coupleId,
+                    keyIdA = myKeyId,
+                    keyIdB = partnerKeyId
+                )
+                decryptAesGcm(sharedKey, ciphertext, iv, aad)
+            }.getOrNull()
+            if (decrypted != null) return decrypted
+        }
+        return null
+    }
+
     private fun hkdfSha256(ikm: ByteArray, salt: ByteArray, info: ByteArray, length: Int): ByteArray {
         val prk = hmacSha256(salt, ikm)
         val output = ByteArray(length)
@@ -181,25 +212,74 @@ object ChatCryptoCore {
     }
 }
 
+class ChatKeyStoreUnavailableException(
+    message: String,
+    cause: Throwable? = null
+) : IllegalStateException(message, cause)
+
 /**
  * Android Keystore-backed ECDH key manager safe on API 26–35.
  * Wraps the EC private key (PKCS#8) and public key (X.509) with a hardware-backed/Keystore
  * AES-256-GCM master key (valid on API 23+, avoiding API 31+ PURPOSE_AGREE_KEY restrictions).
+ *
+ * Never overwrites existing key files on transient Keystore errors (e.g., locked screen).
  */
 class ChatCryptoManager(private val context: Context) {
     private val keysDir = File(context.filesDir, "chat_keys")
     private val privFile = File(keysDir, "ecdh_private.enc")
     private val pubFile = File(keysDir, "ecdh_public.der")
+    private val deviceIdFile = File(keysDir, "device_id.txt")
 
     @Volatile
     private var cachedKeyPair: KeyPair? = null
+
+    @Volatile
+    private var cachedDeviceId: String? = null
+
+    fun getOrCreateDeviceId(): String {
+        cachedDeviceId?.let { return it }
+        synchronized(this) {
+            cachedDeviceId?.let { return it }
+            if (!keysDir.exists()) keysDir.mkdirs()
+            val existing = runCatching {
+                if (deviceIdFile.exists()) deviceIdFile.readText().trim() else ""
+            }.getOrDefault("")
+            if (existing.isNotBlank()) {
+                cachedDeviceId = existing
+                return existing
+            }
+            val fresh = UUID.randomUUID().toString()
+            val tmp = File(keysDir, "device_id.txt.tmp")
+            tmp.writeText(fresh)
+            if (deviceIdFile.exists()) deviceIdFile.delete()
+            if (!tmp.renameTo(deviceIdFile)) {
+                deviceIdFile.writeText(fresh)
+                tmp.delete()
+            }
+            cachedDeviceId = fresh
+            return fresh
+        }
+    }
 
     fun getOrCreateKeyPair(): KeyPair {
         cachedKeyPair?.let { return it }
         synchronized(this) {
             cachedKeyPair?.let { return it }
-            val loaded = runCatching { loadKeyPair() }.getOrNull()
-            if (loaded != null) {
+            val hasExistingFiles = privFile.exists() && pubFile.exists()
+            if (hasExistingFiles) {
+                val loaded = try {
+                    loadKeyPair()
+                } catch (e: Exception) {
+                    throw ChatKeyStoreUnavailableException(
+                        "Keystore temporarily unavailable; preserving existing identity key",
+                        e
+                    )
+                }
+                if (loaded == null) {
+                    throw ChatKeyStoreUnavailableException(
+                        "Existing identity key files could not be parsed; refusing to overwrite"
+                    )
+                }
                 cachedKeyPair = loaded
                 return loaded
             }
@@ -271,8 +351,22 @@ class ChatCryptoManager(private val context: Context) {
         combined[0] = iv.size.toByte()
         System.arraycopy(iv, 0, combined, 1, iv.size)
         System.arraycopy(wrapped, 0, combined, 1 + iv.size, wrapped.size)
-        privFile.writeBytes(combined)
-        pubFile.writeBytes(keyPair.public.encoded)
+
+        val privTmp = File(keysDir, "ecdh_private.enc.tmp")
+        privTmp.writeBytes(combined)
+        if (privFile.exists()) privFile.delete()
+        if (!privTmp.renameTo(privFile)) {
+            privFile.writeBytes(combined)
+            privTmp.delete()
+        }
+
+        val pubTmp = File(keysDir, "ecdh_public.der.tmp")
+        pubTmp.writeBytes(keyPair.public.encoded)
+        if (pubFile.exists()) pubFile.delete()
+        if (!pubTmp.renameTo(pubFile)) {
+            pubFile.writeBytes(keyPair.public.encoded)
+            pubTmp.delete()
+        }
     }
 
     private fun loadKeyPair(): KeyPair? {
