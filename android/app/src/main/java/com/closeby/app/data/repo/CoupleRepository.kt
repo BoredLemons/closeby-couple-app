@@ -33,9 +33,14 @@ import com.closeby.app.data.model.PhotoSlot
 import com.closeby.app.data.model.PicDrop
 import com.closeby.app.data.model.PicDropCardColor
 import com.closeby.app.data.model.PicDropType
+import com.closeby.app.data.model.CoupleQuizRound
+import com.closeby.app.data.model.QuizCategory
+import com.closeby.app.data.model.QuizRoundStatus
 import com.closeby.app.data.model.ReactionType
 import com.closeby.app.data.model.RoomEvent
 import com.closeby.app.data.model.RoomPhoto
+import com.closeby.app.data.quiz.CoupleQuizDeck
+import com.closeby.app.data.quiz.CoupleQuizQuestion
 import com.closeby.app.util.DateUtils
 import com.closeby.app.util.GeoUtils
 import com.closeby.app.util.PairingCodeUtils
@@ -246,6 +251,11 @@ class CloseByRepository(private val context: Context) {
             },
             currentPicDropId = demo.currentPicDropId,
             drawGuessRounds = demo.drawGuessRounds,
+            quizRounds = demo.quizRounds,
+            answeredQuizIds = demo.answeredQuizIds + demo.quizRounds
+                .filter { it.status == QuizRoundStatus.REVEALED }
+                .map { it.questionId }
+                .filter { it.isNotBlank() },
             albumReactions = demo.albumReactions,
             milestones = DateUtils.sortMilestones(demo.milestones),
             latestEvent = event,
@@ -272,6 +282,8 @@ class CloseByRepository(private val context: Context) {
         var picDrops: List<PicDrop> = emptyList()
         var currentPicDropId = ""
         var drawGuessRounds: List<DrawGuessRound> = emptyList()
+        var quizRounds: List<CoupleQuizRound> = emptyList()
+        var answeredQuizIds: Set<String> = emptySet()
         var albumReactions: List<AlbumReaction> = emptyList()
         var milestones: List<Milestone> = emptyList()
         var startEpochDay = key.relationshipStartEpochDay
@@ -309,6 +321,11 @@ class CloseByRepository(private val context: Context) {
                 picDrops = picDrops,
                 currentPicDropId = currentPicDropId,
                 drawGuessRounds = drawGuessRounds,
+                quizRounds = quizRounds,
+                answeredQuizIds = answeredQuizIds + quizRounds
+                    .filter { it.status == QuizRoundStatus.REVEALED }
+                    .map { it.questionId }
+                    .filter { it.isNotBlank() },
                 albumReactions = albumReactions,
                 milestones = DateUtils.sortMilestones(milestones),
                 latestEvent = latestEvent,
@@ -346,6 +363,11 @@ class CloseByRepository(private val context: Context) {
                     syncedLightingMode = LightingMode.DAY
                 }
                 currentPicDropId = snap.getString("currentPicDropId") ?: ""
+                answeredQuizIds = (snap.get("answeredQuizIds") as? List<*>)
+                    ?.mapNotNull { it as? String }
+                    ?.filter { it.isNotBlank() }
+                    ?.toSet()
+                    .orEmpty()
                 coupleLoaded = true
                 if (membersLoaded) trySend(buildState())
             }
@@ -525,6 +547,16 @@ class CloseByRepository(private val context: Context) {
                             updatedAtMillis = doc.getLong("updatedAtMillis") ?: 0L
                         )
                     }
+                    if (coupleLoaded && membersLoaded) trySend(buildState())
+                }
+            }
+
+        regs += coupleRef.collection("coupleQuiz")
+            .orderBy("createdAtMillis", Query.Direction.DESCENDING)
+            .limit(20)
+            .addSnapshotListener { snap, _ ->
+                if (snap != null) {
+                    quizRounds = snap.documents.mapNotNull { parseQuizRoundDoc(it) }
                     if (coupleLoaded && membersLoaded) trySend(buildState())
                 }
             }
@@ -1411,6 +1443,191 @@ class CloseByRepository(private val context: Context) {
         }
     }
 
+    suspend fun startQuizRound(question: CoupleQuizQuestion, rawAnswer: String): Result<Unit> = runCatching {
+        val cleanAnswer = rawAnswer.trim().take(200)
+        if (cleanAnswer.isBlank()) error("Pick or type your answer first!")
+        val cleanOptions = question.options.map { it.trim().take(60) }.filter { it.isNotBlank() }.take(4)
+        if (cleanOptions.size < 2) error("Question must have at least 2 options.")
+
+        val settings = prefs.settingsFlow.first()
+        val now = System.currentTimeMillis()
+        val id = "qz_${now}_${UUID.randomUUID().toString().take(6)}"
+        val safeName = settings.myName.trim().ifBlank { "You" }.take(60)
+        val uid = if (isLiveFirebase(settings)) (ensureSignedInUid() ?: error("Please sign in first.")) else "demo_${settings.myRole.name}"
+
+        val isBoy = settings.myRole == PartnerRole.BOY
+        val round = CoupleQuizRound(
+            id = id,
+            questionId = question.id.take(64),
+            category = question.category.name,
+            questionText = question.text.trim().take(200),
+            options = cleanOptions,
+            starterUid = uid,
+            starterRole = settings.myRole,
+            starterName = safeName,
+            boyUid = if (isBoy) uid else "",
+            boyAnswer = if (isBoy) cleanAnswer else "",
+            girlUid = if (!isBoy) uid else "",
+            girlAnswer = if (!isBoy) cleanAnswer else "",
+            status = QuizRoundStatus.WAITING_FOR_PARTNER,
+            createdAtMillis = now,
+            updatedAtMillis = now
+        )
+
+        if (isLiveFirebase(settings)) {
+            val col = FirebaseFirestore.getInstance()
+                .collection("couples").document(settings.coupleId)
+                .collection("coupleQuiz")
+            val activeCheck = col.orderBy("createdAtMillis", Query.Direction.DESCENDING).limit(1).get().await()
+            val latestStatus = activeCheck.documents.firstOrNull()?.getString("status")
+            if (latestStatus == QuizRoundStatus.WAITING_FOR_PARTNER.name) {
+                error("Wait until the current quiz round is revealed!")
+            }
+            col.document(id).set(
+                mapOf(
+                    "questionId" to round.questionId,
+                    "category" to round.category,
+                    "questionText" to round.questionText,
+                    "options" to round.options,
+                    "starterUid" to round.starterUid,
+                    "starterRole" to round.starterRole.name,
+                    "starterName" to round.starterName,
+                    "boyUid" to round.boyUid,
+                    "boyAnswer" to round.boyAnswer,
+                    "girlUid" to round.girlUid,
+                    "girlAnswer" to round.girlAnswer,
+                    "status" to round.status.name,
+                    "createdAtMillis" to round.createdAtMillis,
+                    "updatedAtMillis" to round.updatedAtMillis
+                )
+            ).await()
+            // Opportunistically prune finished rounds beyond rolling cap of 20
+            runCatching {
+                val allSnap = col.orderBy("createdAtMillis", Query.Direction.DESCENDING).limit(25).get().await()
+                allSnap.documents.drop(20).forEach { doc ->
+                    val canDel = doc.getString("status") == QuizRoundStatus.REVEALED.name ||
+                        doc.getString("starterUid") == uid
+                    if (canDel) doc.reference.delete().await()
+                }
+            }
+        } else {
+            val existingActive = prefs.demoFlow.first().quizRounds.any { it.status == QuizRoundStatus.WAITING_FOR_PARTNER }
+            if (existingActive) error("Wait until the current quiz round is revealed!")
+            prefs.upsertDemoQuizRound(round)
+        }
+    }
+
+    suspend fun submitQuizAnswer(round: CoupleQuizRound, rawAnswer: String): Result<Boolean> = runCatching {
+        val cleanAnswer = rawAnswer.trim().take(200)
+        if (cleanAnswer.isBlank()) error("Pick or type your answer first!")
+        if (round.status != QuizRoundStatus.WAITING_FOR_PARTNER) error("This quiz round is already revealed.")
+        val settings = prefs.settingsFlow.first()
+        if (round.starterRole == settings.myRole) error("Waiting for your partner to answer!")
+
+        val uid = if (isLiveFirebase(settings)) (ensureSignedInUid() ?: error("Please sign in first.")) else "demo_${settings.myRole.name}"
+        val now = System.currentTimeMillis()
+        val isBoy = settings.myRole == PartnerRole.BOY
+
+        val updated = if (isBoy) {
+            round.copy(boyUid = uid, boyAnswer = cleanAnswer, status = QuizRoundStatus.REVEALED, updatedAtMillis = now)
+        } else {
+            round.copy(girlUid = uid, girlAnswer = cleanAnswer, status = QuizRoundStatus.REVEALED, updatedAtMillis = now)
+        }
+
+        if (isLiveFirebase(settings)) {
+            val fields = if (isBoy) {
+                mapOf(
+                    "boyUid" to uid,
+                    "boyAnswer" to cleanAnswer,
+                    "status" to QuizRoundStatus.REVEALED.name,
+                    "updatedAtMillis" to now
+                )
+            } else {
+                mapOf(
+                    "girlUid" to uid,
+                    "girlAnswer" to cleanAnswer,
+                    "status" to QuizRoundStatus.REVEALED.name,
+                    "updatedAtMillis" to now
+                )
+            }
+            FirebaseFirestore.getInstance()
+                .collection("couples").document(settings.coupleId)
+                .collection("coupleQuiz").document(round.id)
+                .update(fields)
+                .await()
+            if (round.questionId.isNotBlank()) {
+                runCatching {
+                    FirebaseFirestore.getInstance()
+                        .collection("couples").document(settings.coupleId)
+                        .update("answeredQuizIds", FieldValue.arrayUnion(round.questionId))
+                        .await()
+                }
+            }
+        } else {
+            prefs.upsertDemoQuizRound(updated)
+            if (round.questionId.isNotBlank()) {
+                prefs.addDemoAnsweredQuizId(round.questionId)
+            }
+        }
+        updated.isMatch
+    }
+
+    suspend fun resetQuizCategoryProgress(category: QuizCategory?): Result<Unit> = runCatching {
+        val settings = prefs.settingsFlow.first()
+        val idsToClear = CoupleQuizDeck.idsForCategory(category)
+        if (isLiveFirebase(settings)) {
+            val coupleRef = FirebaseFirestore.getInstance()
+                .collection("couples").document(settings.coupleId)
+            if (category == null) {
+                coupleRef.update("answeredQuizIds", emptyList<String>()).await()
+            } else {
+                // Firestore arrayRemove accepts varargs cleanly in batches
+                idsToClear.chunked(100).forEach { chunk ->
+                    coupleRef.update("answeredQuizIds", FieldValue.arrayRemove(*chunk.toTypedArray())).await()
+                }
+            }
+        } else {
+            prefs.removeDemoAnsweredQuizIds(idsToClear)
+        }
+    }
+
+    suspend fun deleteQuizRound(roundId: String): Result<Unit> = runCatching {
+        val settings = prefs.settingsFlow.first()
+        if (isLiveFirebase(settings)) {
+            FirebaseFirestore.getInstance()
+                .collection("couples").document(settings.coupleId)
+                .collection("coupleQuiz").document(roundId)
+                .delete()
+                .await()
+        } else {
+            prefs.deleteDemoQuizRound(roundId)
+        }
+    }
+
+    private fun parseQuizRoundDoc(doc: com.google.firebase.firestore.DocumentSnapshot): CoupleQuizRound? {
+        val questionText = doc.getString("questionText") ?: return null
+        val statusRaw = doc.getString("status")
+        val roleRaw = doc.getString("starterRole")
+        return CoupleQuizRound(
+            id = doc.id,
+            questionId = doc.getString("questionId") ?: "",
+            category = doc.getString("category") ?: QuizCategory.THIS_OR_THAT.name,
+            questionText = questionText,
+            options = (doc.get("options") as? List<*>)?.mapNotNull { it as? String } ?: emptyList(),
+            starterUid = doc.getString("starterUid") ?: "",
+            starterRole = PartnerRole.entries.firstOrNull { it.name == roleRaw } ?: PartnerRole.GIRL,
+            starterName = doc.getString("starterName") ?: "",
+            boyUid = doc.getString("boyUid") ?: "",
+            boyAnswer = doc.getString("boyAnswer") ?: "",
+            girlUid = doc.getString("girlUid") ?: "",
+            girlAnswer = doc.getString("girlAnswer") ?: "",
+            status = QuizRoundStatus.entries.firstOrNull { it.name == statusRaw }
+                ?: QuizRoundStatus.WAITING_FOR_PARTNER,
+            createdAtMillis = doc.getLong("createdAtMillis") ?: 0L,
+            updatedAtMillis = doc.getLong("updatedAtMillis") ?: 0L
+        )
+    }
+
     suspend fun toggleAlbumReaction(itemId: String, type: AlbumReactionType): Result<Unit> = runCatching {
         val cleanItemId = itemId.trim().take(120)
         if (cleanItemId.isBlank()) error("Invalid album item.")
@@ -1744,6 +1961,12 @@ class CloseByRepository(private val context: Context) {
                 }
         }.getOrNull()
 
+        val latestQuiz = runCatching {
+            coupleRef.collection("coupleQuiz")
+                .orderBy("updatedAtMillis", Query.Direction.DESCENDING)
+                .limit(1).get().await().documents.firstOrNull()?.let { parseQuizRoundDoc(it) }
+        }.getOrNull()
+
         val bothValid = me.hasValidLocation && partner.hasValidLocation
         val distanceKm = if (bothValid) {
             GeoUtils.haversineKm(me.latitude, me.longitude, partner.latitude, partner.longitude)
@@ -1768,6 +1991,7 @@ class CloseByRepository(private val context: Context) {
             picDrops = if (latestPicDrop != null) listOf(latestPicDrop) else emptyList(),
             currentPicDropId = currentPicDropId,
             drawGuessRounds = if (latestDrawGuess != null) listOf(latestDrawGuess) else emptyList(),
+            quizRounds = if (latestQuiz != null) listOf(latestQuiz) else emptyList(),
             milestones = DateUtils.sortMilestones(milestones),
             latestEvent = latestEvent,
             distanceKm = distanceKm,

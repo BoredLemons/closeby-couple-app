@@ -5,6 +5,7 @@ import com.closeby.app.data.local.CloseByPreferences
 import com.closeby.app.data.model.CoupleRoomState
 import com.closeby.app.data.model.DrawGuessStatus
 import com.closeby.app.data.model.LightingMode
+import com.closeby.app.data.model.QuizRoundStatus
 import com.closeby.app.data.model.ReactionType
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -38,6 +39,7 @@ object PartnerActionNotifier {
         val latestPhoto = state.roomPhotos.values.maxByOrNull { it.updatedAtMillis }
         val latestPicDrop = state.picDrops.maxByOrNull { it.createdAtMillis }
         val latestDrawGuess = state.drawGuessRounds.maxByOrNull { it.updatedAtMillis }
+        val latestQuiz = state.quizRounds.maxByOrNull { it.updatedAtMillis }
 
         // First observation: seed baseline markers silently so we never spam on launch
         if (!settings.actionBaselineSeeded) {
@@ -52,7 +54,8 @@ object PartnerActionNotifier {
                 moodAt = latestMood?.updatedAtMillis ?: 0L,
                 photoAt = latestPhoto?.updatedAtMillis ?: 0L,
                 picDropAt = latestPicDrop?.createdAtMillis ?: 0L,
-                drawGuessAt = latestDrawGuess?.updatedAtMillis ?: 0L
+                drawGuessAt = latestDrawGuess?.updatedAtMillis ?: 0L,
+                quizAt = latestQuiz?.updatedAtMillis ?: 0L
             )
             return
         }
@@ -190,6 +193,30 @@ object PartnerActionNotifier {
                     context,
                     "Draw & Guess Result!",
                     outcome
+                )
+            }
+        }
+
+        // 12. Couple Quiz new question or revealed answer
+        if (latestQuiz != null && latestQuiz.updatedAtMillis > settings.lastSeenQuizAt) {
+            prefs.markQuizSeen(latestQuiz.updatedAtMillis)
+            if (latestQuiz.status == QuizRoundStatus.WAITING_FOR_PARTNER && latestQuiz.starterRole != state.myRole) {
+                val starter = latestQuiz.starterName.ifBlank { state.partner.name }
+                CloseByNotifications.showCoupleQuizAlert(
+                    context,
+                    "Couple Quiz • $starter",
+                    "Tap to answer & reveal what you both picked!"
+                )
+            } else if (latestQuiz.status == QuizRoundStatus.REVEALED && latestQuiz.starterRole == state.myRole) {
+                val body = if (latestQuiz.isMatch) {
+                    "You and ${state.partner.name} matched! Tap to see."
+                } else {
+                    "${state.partner.name} answered! Tap to reveal."
+                }
+                CloseByNotifications.showCoupleQuizAlert(
+                    context,
+                    "Couple Quiz Revealed!",
+                    body
                 )
             }
         }

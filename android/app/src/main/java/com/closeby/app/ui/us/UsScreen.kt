@@ -56,6 +56,7 @@ import com.closeby.app.data.model.CoupleRoomState
 import com.closeby.app.data.model.DrawGuessStatus
 import com.closeby.app.data.model.Milestone
 import com.closeby.app.data.model.PartnerRole
+import com.closeby.app.data.model.QuizRoundStatus
 import com.closeby.app.ui.room.rememberDecodedBase64Bitmap
 import com.closeby.app.ui.theme.ClayAvatarBadge
 import com.closeby.app.ui.theme.ClayCard
@@ -71,7 +72,9 @@ import java.time.LocalDate
 fun UsScreen(
     state: CoupleRoomState,
     onOpenAlbums: () -> Unit,
+    onOpenGamesHub: () -> Unit,
     onOpenDrawGuess: () -> Unit,
+    onOpenCoupleQuiz: () -> Unit,
     onOpenAddMilestone: () -> Unit,
     onDeleteMilestone: (String) -> Unit,
     onUpdateStartDate: (Long) -> Unit,
@@ -396,19 +399,26 @@ fun UsScreen(
             }
         }
 
-        // Play & Games Card (Draw & Guess + future Couple Quiz)
+        // Play & Games Card (Draw & Guess + Couple Quiz)
         val activeDg = state.drawGuessRounds.firstOrNull { it.status == DrawGuessStatus.ACTIVE }
-        val isMyTurnToGuess = activeDg != null && activeDg.drawerRole != state.myRole
-        val dgStatusLabel = when {
-            activeDg == null -> "Start a round"
-            isMyTurnToGuess -> "Your turn to guess!"
-            else -> "Waiting for ${state.partner.name}..."
+        val dgMyTurn = activeDg != null && activeDg.drawerRole != state.myRole
+        val activeQuiz = state.quizRounds.firstOrNull { it.status == QuizRoundStatus.WAITING_FOR_PARTNER }
+        val quizMyTurn = activeQuiz != null && activeQuiz.starterRole != state.myRole
+        val anyMyTurn = dgMyTurn || quizMyTurn
+        val anyActive = activeDg != null || activeQuiz != null
+        val gamesStatusLabel = when {
+            dgMyTurn && quizMyTurn -> "2 games waiting for your turn!"
+            dgMyTurn -> "Your turn in Draw & Guess!"
+            quizMyTurn -> "Your turn in Couple Quiz!"
+            activeDg != null -> "Waiting for ${state.partner.name} to guess"
+            activeQuiz != null -> "Waiting for ${state.partner.name} to answer"
+            else -> "Draw & Guess or Couple Quiz"
         }
         ClayCard(
             modifier = Modifier.fillMaxWidth(),
             cornerRadius = 22.dp,
             showLip = true,
-            onClick = onOpenDrawGuess
+            onClick = onOpenGamesHub
         ) {
             Column(
                 modifier = Modifier
@@ -428,29 +438,30 @@ fun UsScreen(
                             style = CloseByType.title
                         )
                         Text(
-                            text = dgStatusLabel,
+                            text = gamesStatusLabel,
                             color = colors.subtext,
                             style = CloseByType.caption
                         )
                     }
                     val actionLabel = when {
-                        activeDg == null -> "Play"
-                        isMyTurnToGuess -> "Guess"
-                        else -> "View"
+                        anyMyTurn -> "Your Turn"
+                        anyActive -> "View"
+                        else -> "Play"
                     }
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = if (isMyTurnToGuess) colors.coral else colors.coral.copy(alpha = 0.14f),
+                        color = if (anyMyTurn) colors.coralDeep else colors.coral.copy(alpha = 0.14f),
                         border = BorderStroke(
                             1.2.dp,
-                            if (isMyTurnToGuess) colors.coralDeep else colors.coral
+                            colors.coralDeep
                         )
                     ) {
                         Text(
                             text = actionLabel,
-                            color = if (isMyTurnToGuess) Color(0xFFFFFBF5) else colors.coral,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.ExtraBold,
+                            color = if (anyMyTurn) Color(0xFFFFFBF5) else if (colors.isNight) colors.coral else colors.coralDeep,
+                            style = CloseByType.captionBold,
+                            maxLines = 1,
+                            softWrap = false,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                         )
                     }
@@ -460,30 +471,40 @@ fun UsScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Surface(
+                        onClick = onOpenDrawGuess,
                         shape = RoundedCornerShape(999.dp),
-                        color = colors.butter,
-                        border = BorderStroke(1.dp, colors.butterDeep)
+                        color = if (dgMyTurn) colors.coralDeep else colors.butter,
+                        border = BorderStroke(1.dp, if (dgMyTurn) colors.coralDeep else colors.butterDeep),
+                        modifier = Modifier.defaultMinSize(minHeight = 44.dp)
                     ) {
-                        Text(
-                            text = "🎨 Draw & Guess",
-                            color = Color(0xFF4A3928),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                        )
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "🎨 Draw & Guess",
+                                color = if (dgMyTurn) Color(0xFFFFFBF5) else Color(0xFF4A3928),
+                                style = CloseByType.captionBold,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
+                        }
                     }
                     Surface(
+                        onClick = onOpenCoupleQuiz,
                         shape = RoundedCornerShape(999.dp),
-                        color = colors.surfaceAlt,
-                        border = BorderStroke(1.dp, colors.border)
+                        color = if (quizMyTurn) colors.coralDeep else colors.blush,
+                        border = BorderStroke(1.dp, if (quizMyTurn) colors.coralDeep else colors.coral.copy(alpha = 0.5f)),
+                        modifier = Modifier.defaultMinSize(minHeight = 44.dp)
                     ) {
-                        Text(
-                            text = "Couple Quiz • Soon",
-                            color = colors.subtext,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                        )
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "💛 Couple Quiz",
+                                color = if (quizMyTurn) Color(0xFFFFFBF5) else Color(0xFF5C2E2E),
+                                style = CloseByType.captionBold,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
+                        }
                     }
                 }
             }

@@ -56,6 +56,7 @@ data class ChatUiState(
     val unreadCount: Int = 0,
     val safetyCode: String = "",
     val isE2eeReady: Boolean = false,
+    val isDevKeyGuarded: Boolean = false,
     val isDemoMode: Boolean = false,
     val isSendingPhoto: Boolean = false,
     val uploadProgressByMsgId: Map<String, Float> = emptyMap(),

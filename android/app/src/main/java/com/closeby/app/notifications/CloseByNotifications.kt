@@ -41,6 +41,7 @@ object CloseByNotifications {
     private const val ID_PIC_DROP = 1013
     private const val ID_DRAW_GUESS = 1014
     private const val ID_CHAT = 1015
+    private const val ID_COUPLE_QUIZ = 1016
 
     fun createChannels(context: Context) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -84,7 +85,7 @@ object CloseByNotifications {
             "Games & Challenges",
             NotificationManager.IMPORTANCE_DEFAULT
         ).apply {
-            description = "Alerts for Draw & Guess rounds and results."
+            description = "Alerts for Draw & Guess and Couple Quiz rounds."
         }
         val chat = NotificationChannel(
             CHANNEL_CHAT,
@@ -247,6 +248,19 @@ object CloseByNotifications {
             AppTab.US,
             NotificationCompat.PRIORITY_DEFAULT,
             openModal = MainActivity.MODAL_DRAW_GUESS
+        )
+    }
+
+    fun showCoupleQuizAlert(context: Context, title: String, body: String) {
+        notify(
+            context,
+            CHANNEL_GAMES,
+            ID_COUPLE_QUIZ,
+            title,
+            body.take(140),
+            AppTab.US,
+            NotificationCompat.PRIORITY_DEFAULT,
+            openModal = MainActivity.MODAL_COUPLE_QUIZ
         )
     }
 

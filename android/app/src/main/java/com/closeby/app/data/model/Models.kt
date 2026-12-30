@@ -92,6 +92,62 @@ enum class DrawGuessStatus {
     LOST
 }
 
+enum class QuizCategory(val label: String, val emoji: String) {
+    THIS_OR_THAT("This or That", "⚡"),
+    WHOS_MORE_LIKELY("Who's More Likely", "👀"),
+    DAILY_FUN("Daily & Fun", "☀️"),
+    DEEP_SWEET("Deep & Sweet", "💛");
+
+    companion object {
+        fun fromName(name: String?): QuizCategory {
+            return entries.firstOrNull { it.name == name } ?: THIS_OR_THAT
+        }
+    }
+}
+
+enum class QuizRoundStatus {
+    WAITING_FOR_PARTNER,
+    REVEALED
+}
+
+data class CoupleQuizRound(
+    val id: String = "",
+    val questionId: String = "",
+    val category: String = QuizCategory.THIS_OR_THAT.name,
+    val questionText: String = "",
+    val options: List<String> = emptyList(),
+    val starterUid: String = "",
+    val starterRole: PartnerRole = PartnerRole.GIRL,
+    val starterName: String = "",
+    val boyUid: String = "",
+    val boyAnswer: String = "",
+    val girlUid: String = "",
+    val girlAnswer: String = "",
+    val status: QuizRoundStatus = QuizRoundStatus.WAITING_FOR_PARTNER,
+    val createdAtMillis: Long = 0L,
+    val updatedAtMillis: Long = 0L
+) {
+    val isMatch: Boolean
+        get() = status == QuizRoundStatus.REVEALED &&
+            boyAnswer.isNotBlank() &&
+            girlAnswer.isNotBlank() &&
+            boyAnswer.trim().equals(girlAnswer.trim(), ignoreCase = true)
+
+    fun answerFor(role: PartnerRole): String = if (role == PartnerRole.BOY) boyAnswer else girlAnswer
+
+    fun displayAnswer(role: PartnerRole, boyName: String, girlName: String): String {
+        val raw = answerFor(role).trim()
+        if (category == QuizCategory.WHOS_MORE_LIKELY.name) {
+            return when (raw.uppercase()) {
+                PartnerRole.BOY.name -> boyName.ifBlank { "Boy" }
+                PartnerRole.GIRL.name -> girlName.ifBlank { "Girl" }
+                else -> raw
+            }
+        }
+        return raw
+    }
+}
+
 data class DrawGuessRound(
     val id: String = "",
     val drawerUid: String = "",
@@ -236,6 +292,8 @@ data class CoupleRoomState(
     val picDrops: List<PicDrop> = emptyList(),
     val currentPicDropId: String = "",
     val drawGuessRounds: List<DrawGuessRound> = emptyList(),
+    val quizRounds: List<CoupleQuizRound> = emptyList(),
+    val answeredQuizIds: Set<String> = emptySet(),
     val albumReactions: List<AlbumReaction> = emptyList(),
     val milestones: List<Milestone> = emptyList(),
     val latestEvent: RoomEvent? = null,

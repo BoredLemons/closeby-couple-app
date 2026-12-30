@@ -38,6 +38,7 @@ rules_version = '2';
 //       - updatedAtMillis: int (required, >= 0)
 //   - lightingMode: string (optional, 'DAY' | 'NIGHT') — synced day/night lighting mode
 //   - currentPicDropId: string (optional, <= 128 chars) — pinned Pic Drop ID for home widget
+//   - answeredQuizIds: list<string> (optional, <= 500 items) — permanently answered Couple Quiz IDs
 //
 // Subcollection: couples/{coupleId}/members
 // Document ID: {uid} — Firebase Auth UID of the member
@@ -55,6 +56,7 @@ rules_version = '2';
 //   - chatPublicKey: string (optional, <= 256 chars) — E2EE public key
 //   - chatKeyId: string (optional, <= 32 chars) — E2EE key identifier
 //   - chatKeyUpdatedAtMillis: int (optional, >= 0) — epoch millis of key update
+//   - chatDeviceId: string (optional, <= 64 chars) — per-device ID owning the published E2EE key
 //
 // Subcollection: couples/{coupleId}/milestones
 // Document ID: {milestoneId}
@@ -149,28 +151,46 @@ rules_version = '2';
 //   - updatedAtMillis: int (required, >= 0)
 //
 // Subcollection: couples/{coupleId}/chatRelay
-// Document ID: {msgId} (ephemeral E2EE message relay; recipient updates status, either member deletes to purge)
+// Document ID: {msgId} (ephemeral E2EE message relay; recipient updates status, sender may re-encrypt while SENT for RESEND_REQUEST, either member deletes to purge)
 // Fields:
 //   - senderUid: string (required, == request.auth.uid on create, 1..128 chars, immutable)
 //   - senderRole: string (required, 'BOY' | 'GIRL', immutable)
 //   - type: string (required, 'TEXT' | 'PHOTO', immutable)
-//   - ciphertextB64: string (required, 1..32000 chars, immutable)
-//   - ivB64: string (required, 1..64 chars, immutable)
-//   - senderKeyId: string (required, <= 32 chars, immutable)
-//   - recipientKeyId: string (required, <= 32 chars, immutable)
+//   - ciphertextB64: string (required, 1..32000 chars; sender may update while status == 'SENT')
+//   - ivB64: string (required, 1..64 chars; sender may update while status == 'SENT')
+//   - senderKeyId: string (required, <= 32 chars; sender may update while status == 'SENT')
+//   - recipientKeyId: string (required, <= 32 chars; sender may update while status == 'SENT')
 //   - status: string (required, 'SENT' | 'DELIVERED' | 'READ'; 'SENT' on create, recipient updates to 'DELIVERED' | 'READ')
 //   - createdAtMillis: int (required, >= 0, immutable)
 //   - updatedAtMillis: int (required, >= 0; non-decreasing on update)
 //
 // Subcollection: couples/{coupleId}/chatSignals
-// Document ID: {signalId} (ephemeral E2EE read/reaction signal; append-only, update disabled, either member deletes to purge)
+// Document ID: {signalId} (ephemeral E2EE read/reaction/resend-request signal; append-only, update disabled, either member deletes to purge)
 // Fields:
 //   - senderUid: string (required, == request.auth.uid, 1..128 chars)
-//   - targetMsgId: string (required, 1..128 chars)
-//   - type: string (required, 'READ' | 'REACTION')
-//   - emoji: string (required, <= 16 chars)
+//   - targetMsgId: string (required, 1..128 chars; for RESEND_REQUEST, the failed message ID)
+//   - type: string (required, 'READ' | 'REACTION' | 'RESEND_REQUEST')
+//   - emoji: string (required, <= 16 chars; for RESEND_REQUEST, the requester's 8-char newKeyId)
 //   - active: bool (required)
 //   - createdAtMillis: int (required, >= 0)
+//
+// Subcollection: couples/{coupleId}/coupleQuiz
+// Document ID: {roundId} (starter creates WAITING_FOR_PARTNER with own answer only; partner updates once to REVEALED with own answer; starter deletes WAITING_FOR_PARTNER, either member deletes REVEALED)
+// Fields:
+//   - questionId: string (required, 1..64 chars, immutable)
+//   - category: string (required, 'THIS_OR_THAT' | 'WHOS_MORE_LIKELY' | 'DAILY_FUN' | 'DEEP_SWEET', immutable)
+//   - questionText: string (required, 1..200 chars, immutable)
+//   - options: list<string> (required, 2..4 items, each 1..60 chars, immutable)
+//   - starterUid: string (required, == request.auth.uid on create, 1..128 chars, immutable)
+//   - starterRole: string (required, 'BOY' | 'GIRL', immutable)
+//   - starterName: string (required, 1..60 chars, immutable)
+//   - boyUid: string (required, <= 128 chars; starter UID if BOY else '' on create; partner UID on update)
+//   - boyAnswer: string (required, <= 200 chars; 1..200 when populated, '' while waiting)
+//   - girlUid: string (required, <= 128 chars; starter UID if GIRL else '' on create; partner UID on update)
+//   - girlAnswer: string (required, <= 200 chars; 1..200 when populated, '' while waiting)
+//   - status: string (required, 'WAITING_FOR_PARTNER' | 'REVEALED'; 'WAITING_FOR_PARTNER' on create, 'REVEALED' on update)
+//   - createdAtMillis: int (required, >= 0, immutable)
+//   - updatedAtMillis: int (required, >= 0; >= createdAtMillis on create, non-decreasing on update)
 //
 // ===============================================================
 
@@ -298,14 +318,16 @@ service cloud.firestore {
           'createdAtMillis',
           'fridgeNote',
           'lightingMode',
-          'currentPicDropId'
+          'currentPicDropId',
+          'answeredQuizIds'
         ]) &&
         isValidMemberUids(data.memberUids) &&
         data.relationshipStartEpochDay is int &&
         isValidEpochMillis(data.createdAtMillis) &&
         isValidFridgeNote(data.fridgeNote) &&
         (!('lightingMode' in data) || isValidLightingMode(data.lightingMode)) &&
-        (!('currentPicDropId' in data) || (data.currentPicDropId is string && data.currentPicDropId.size() <= 128));
+        (!('currentPicDropId' in data) || (data.currentPicDropId is string && data.currentPicDropId.size() <= 128)) &&
+        (!('answeredQuizIds' in data) || (data.answeredQuizIds is list && data.answeredQuizIds.size() <= 500));
     }
 
     // Supports partial writes from SetOptions.merge() while rejecting
@@ -326,7 +348,8 @@ service cloud.firestore {
           'lastUpdatedMillis',
           'chatPublicKey',
           'chatKeyId',
-          'chatKeyUpdatedAtMillis'
+          'chatKeyUpdatedAtMillis',
+          'chatDeviceId'
         ]) &&
         (!('role' in data) || isValidRole(data.role)) &&
         (!('name' in data) || (data.name is string && data.name.size() >= 1 && data.name.size() <= 60)) &&
@@ -340,7 +363,8 @@ service cloud.firestore {
         (!('lastUpdatedMillis' in data) || isValidEpochMillis(data.lastUpdatedMillis)) &&
         (!('chatPublicKey' in data) || (data.chatPublicKey is string && data.chatPublicKey.size() <= 256)) &&
         (!('chatKeyId' in data) || (data.chatKeyId is string && data.chatKeyId.size() <= 32)) &&
-        (!('chatKeyUpdatedAtMillis' in data) || isValidEpochMillis(data.chatKeyUpdatedAtMillis));
+        (!('chatKeyUpdatedAtMillis' in data) || isValidEpochMillis(data.chatKeyUpdatedAtMillis)) &&
+        (!('chatDeviceId' in data) || (data.chatDeviceId is string && data.chatDeviceId.size() <= 64));
     }
 
     function isValidMilestone(data) {
@@ -570,17 +594,61 @@ service cloud.firestore {
         ]) &&
         isValidUid(data.senderUid) &&
         data.targetMsgId is string && data.targetMsgId.size() >= 1 && data.targetMsgId.size() <= 128 &&
-        data.type is string && data.type in ['READ', 'REACTION'] &&
+        data.type is string && data.type in ['READ', 'REACTION', 'RESEND_REQUEST'] &&
         data.emoji is string && data.emoji.size() <= 16 &&
         data.active is bool &&
         isValidEpochMillis(data.createdAtMillis);
     }
 
-    // Existing member editing fridgeNote, relationshipStartEpochDay, lightingMode, and/or currentPicDropId only
+    function isValidCoupleQuizOptions(options) {
+      return options is list &&
+        options.size() >= 2 &&
+        options.size() <= 4 &&
+        (options[0] is string && options[0].size() >= 1 && options[0].size() <= 60) &&
+        (options[1] is string && options[1].size() >= 1 && options[1].size() <= 60) &&
+        (options.size() < 3 || (options[2] is string && options[2].size() >= 1 && options[2].size() <= 60)) &&
+        (options.size() < 4 || (options[3] is string && options[3].size() >= 1 && options[3].size() <= 60));
+    }
+
+    function isValidCoupleQuizRound(data) {
+      return hasExactKeys(data, [
+          'questionId',
+          'category',
+          'questionText',
+          'options',
+          'starterUid',
+          'starterRole',
+          'starterName',
+          'boyUid',
+          'boyAnswer',
+          'girlUid',
+          'girlAnswer',
+          'status',
+          'createdAtMillis',
+          'updatedAtMillis'
+        ]) &&
+        data.questionId is string && data.questionId.size() >= 1 && data.questionId.size() <= 64 &&
+        data.category is string && data.category in ['THIS_OR_THAT', 'WHOS_MORE_LIKELY', 'DAILY_FUN', 'DEEP_SWEET'] &&
+        data.questionText is string && data.questionText.size() >= 1 && data.questionText.size() <= 200 &&
+        isValidCoupleQuizOptions(data.options) &&
+        isValidUid(data.starterUid) &&
+        isValidRole(data.starterRole) &&
+        data.starterName is string && data.starterName.size() >= 1 && data.starterName.size() <= 60 &&
+        data.boyUid is string && data.boyUid.size() <= 128 &&
+        data.boyAnswer is string && data.boyAnswer.size() <= 200 &&
+        data.girlUid is string && data.girlUid.size() <= 128 &&
+        data.girlAnswer is string && data.girlAnswer.size() <= 200 &&
+        data.status is string && data.status in ['WAITING_FOR_PARTNER', 'REVEALED'] &&
+        isValidEpochMillis(data.createdAtMillis) &&
+        isValidEpochMillis(data.updatedAtMillis) &&
+        data.updatedAtMillis >= data.createdAtMillis;
+    }
+
+    // Existing member editing fridgeNote, relationshipStartEpochDay, lightingMode, currentPicDropId, and/or answeredQuizIds only
     function isMemberCoupleUpdate() {
       return request.auth.uid in resource.data.memberUids &&
         request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['fridgeNote', 'relationshipStartEpochDay', 'lightingMode', 'currentPicDropId']);
+          .hasOnly(['fridgeNote', 'relationshipStartEpochDay', 'lightingMode', 'currentPicDropId', 'answeredQuizIds']);
     }
 
     // 2nd signed-in user joining a 1-member couple via pairing code (append-only)
@@ -792,12 +860,24 @@ service cloud.firestore {
 
         allow update: if isMember(coupleId) &&
           isValidChatRelayMessage(request.resource.data) &&
-          resource.data.senderUid != request.auth.uid &&
-          request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['status', 'updatedAtMillis']) &&
-          request.resource.data.status in ['DELIVERED', 'READ'] &&
-          !(resource.data.status == 'READ' && request.resource.data.status == 'DELIVERED') &&
-          request.resource.data.updatedAtMillis >= resource.data.updatedAtMillis;
+          (
+            (resource.data.senderUid != request.auth.uid &&
+              request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['status', 'updatedAtMillis']) &&
+              request.resource.data.status in ['DELIVERED', 'READ'] &&
+              !(resource.data.status == 'READ' && request.resource.data.status == 'DELIVERED') &&
+              request.resource.data.updatedAtMillis >= resource.data.updatedAtMillis) ||
+            (resource.data.senderUid == request.auth.uid &&
+              resource.data.status == 'SENT' &&
+              request.resource.data.status == 'SENT' &&
+              request.resource.data.senderUid == resource.data.senderUid &&
+              request.resource.data.senderRole == resource.data.senderRole &&
+              request.resource.data.type == resource.data.type &&
+              request.resource.data.createdAtMillis == resource.data.createdAtMillis &&
+              request.resource.data.updatedAtMillis >= resource.data.updatedAtMillis &&
+              request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['ciphertextB64', 'ivB64', 'senderKeyId', 'recipientKeyId', 'updatedAtMillis']))
+          );
 
         allow delete: if isMember(coupleId);
       }
@@ -814,9 +894,57 @@ service cloud.firestore {
 
         allow delete: if isMember(coupleId);
       }
+
+      // 14. Shared Couple Quiz rounds ("Answer & Reveal": starter answers first, partner reveals, starter deletes pending or either deletes revealed)
+      match /coupleQuiz/{roundId} {
+        allow read: if isMember(coupleId);
+
+        allow create: if isMember(coupleId) &&
+          isValidCoupleQuizRound(request.resource.data) &&
+          request.resource.data.starterUid == request.auth.uid &&
+          request.resource.data.status == 'WAITING_FOR_PARTNER' &&
+          (
+            (request.resource.data.starterRole == 'BOY' &&
+              request.resource.data.boyUid == request.auth.uid &&
+              request.resource.data.boyAnswer.size() >= 1 &&
+              request.resource.data.girlUid == '' &&
+              request.resource.data.girlAnswer == '') ||
+            (request.resource.data.starterRole == 'GIRL' &&
+              request.resource.data.girlUid == request.auth.uid &&
+              request.resource.data.girlAnswer.size() >= 1 &&
+              request.resource.data.boyUid == '' &&
+              request.resource.data.boyAnswer == '')
+          );
+
+        allow update: if isMember(coupleId) &&
+          isValidCoupleQuizRound(request.resource.data) &&
+          resource.data.status == 'WAITING_FOR_PARTNER' &&
+          resource.data.starterUid != request.auth.uid &&
+          request.resource.data.status == 'REVEALED' &&
+          request.resource.data.updatedAtMillis >= resource.data.updatedAtMillis &&
+          (
+            (resource.data.starterRole == 'BOY' &&
+              request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['girlUid', 'girlAnswer', 'status', 'updatedAtMillis']) &&
+              request.resource.data.boyUid == resource.data.boyUid &&
+              request.resource.data.boyAnswer == resource.data.boyAnswer &&
+              request.resource.data.girlUid == request.auth.uid &&
+              request.resource.data.girlAnswer.size() >= 1) ||
+            (resource.data.starterRole == 'GIRL' &&
+              request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['boyUid', 'boyAnswer', 'status', 'updatedAtMillis']) &&
+              request.resource.data.girlUid == resource.data.girlUid &&
+              request.resource.data.girlAnswer == resource.data.girlAnswer &&
+              request.resource.data.boyUid == request.auth.uid &&
+              request.resource.data.boyAnswer.size() >= 1)
+          );
+
+        allow delete: if isMember(coupleId) &&
+          (resource.data.status == 'REVEALED' || resource.data.starterUid == request.auth.uid);
+      }
     }
 
-    // 14. Default deny catch-all
+    // 15. Default deny catch-all
     match /{document=**} {
       allow read, write: if false;
     }

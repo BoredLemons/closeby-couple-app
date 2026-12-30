@@ -346,7 +346,8 @@ fun ChatDrawerOverlay(
     onToggleReaction: (String, String) -> Unit,
     onDeleteForMe: (String) -> Unit,
     onRetryMessage: (String) -> Unit,
-    onSavePhotoToGallery: (ChatMessage) -> Unit
+    onSavePhotoToGallery: (ChatMessage) -> Unit,
+    onTakeOverChatDevice: () -> Unit
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -367,7 +368,8 @@ fun ChatDrawerOverlay(
             onToggleReaction = onToggleReaction,
             onDeleteForMe = onDeleteForMe,
             onRetryMessage = onRetryMessage,
-            onSavePhotoToGallery = onSavePhotoToGallery
+            onSavePhotoToGallery = onSavePhotoToGallery,
+            onTakeOverChatDevice = onTakeOverChatDevice
         )
     }
 }
@@ -387,7 +389,8 @@ private fun ChatDrawerContent(
     onToggleReaction: (String, String) -> Unit,
     onDeleteForMe: (String) -> Unit,
     onRetryMessage: (String) -> Unit,
-    onSavePhotoToGallery: (ChatMessage) -> Unit
+    onSavePhotoToGallery: (ChatMessage) -> Unit,
+    onTakeOverChatDevice: () -> Unit
 ) {
     val colors = CloseByTheme.colors
     val context = LocalContext.current
@@ -532,6 +535,52 @@ private fun ChatDrawerContent(
             )
         }
         HorizontalDivider(color = colors.border, thickness = 1.dp)
+
+        // Debug-only device guard banner (protects prod phone's E2EE keys when sharing a Google account)
+        if (chatState.isDevKeyGuarded) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(colors.butter)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Lock,
+                    contentDescription = null,
+                    tint = Color(0xFF4A3928),
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = "Dev build paused live chat so your main phone's E2EE keys stay safe.",
+                    color = Color(0xFF4A3928),
+                    style = CloseByType.captionBold,
+                    modifier = Modifier.weight(1f)
+                )
+                Surface(
+                    onClick = onTakeOverChatDevice,
+                    shape = RoundedCornerShape(999.dp),
+                    color = Color(0xFF46372E),
+                    border = BorderStroke(1.dp, Color(0xFF332720)),
+                    modifier = Modifier.defaultMinSize(minHeight = 44.dp)
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = "Use here",
+                            color = Color(0xFFFFFBF5),
+                            style = CloseByType.captionBold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
+            HorizontalDivider(color = colors.butterDeep, thickness = 1.dp)
+        }
 
         // Inline Error Banner (if any)
         if (!chatState.errorMessage.isNullOrBlank()) {

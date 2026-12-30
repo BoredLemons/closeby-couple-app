@@ -304,6 +304,10 @@ class ChatDatabaseHelper(context: Context) : SQLiteOpenHelper(
         )
     }
 
+    fun deleteMeta(key: String) {
+        writableDatabase.delete(TABLE_META, "key = ?", arrayOf(key))
+    }
+
     private fun readMessage(cursor: android.database.Cursor): ChatMessage {
         val senderRole = runCatching {
             PartnerRole.valueOf(cursor.getString(cursor.getColumnIndexOrThrow("sender_role")))
